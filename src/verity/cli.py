@@ -18,6 +18,12 @@ from verity.ingestion import validate_and_ingest_bytes
 from verity.ingestion.loader import _infer_format_from_filename
 from verity.normalization import normalize_conversation
 from verity.policies import PolicyLoadError, PolicyRegistry
+from verity.storage import (
+    AuditRepository,
+    PersistAuditOutcome,
+    StorageError,
+    StoredAuditRecord,
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -36,6 +42,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Print default runtime configuration paths and exit.",
     )
     parser.add_argument(
+        "--db",
+        type=Path,
+        help="Path to SQLite audit database (defaults to Settings.db_path).",
+    )
+    parser.add_argument(
         "--ingest",
         type=Path,
         help="Validate and normalize a JSON or JSONL transcript file and print a summary.",
@@ -43,7 +54,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--audit",
         type=Path,
-        help="Validate, normalize, and audit a JSON or JSONL transcript file against policy packs.",
+        help="Validate, normalize, audit, and persist a JSON or JSONL transcript file.",
+    )
+    parser.add_argument(
+        "--no-persist",
+        action="store_true",
+        help="Run --audit without persisting results to SQLite.",
     )
     parser.add_argument(
         "--pack",
@@ -57,12 +73,40 @@ def build_parser() -> argparse.ArgumentParser:
         help="Directory containing declarative JSON policy packs (defaults to Settings.policy_dir).",
     )
     parser.add_argument(
+        "--history",
+        action="store_true",
+        help="List persisted audit runs from SQLite.",
+    )
+    parser.add_argument(
+        "--limit",
+        type=int,
+        default=20,
+        help="Maximum rows to return for --history (default: 20).",
+    )
+    parser.add_argument(
+        "--show-audit",
+        type=str,
+        metavar="AUDIT_ID",
+        help="Retrieve and display a persisted audit run by audit_id.",
+    )
+    parser.add_argument(
+        "--verify-log",
+        action="store_true",
+        help="Independently verify the audit_events SHA-256 hash chain.",
+    )
+    parser.add_argument(
         "--json",
         action="store_true",
         dest="json_output",
-        help="Emit machine-readable JSON output for --audit.",
+        help="Emit machine-readable JSON output for --audit, --history, --show-audit, or --verify-log.",
     )
     return parser
+
+
+def _resolve_db_path(args: argparse.Namespace, settings: Settings) -> Path:
+    if getattr(args, "db", None) is not None:
+        return Path(args.db).expanduser().resolve()
+    return settings.db_path
 
 
 def _parse_pack_ids(raw_packs: list[str] | None) -> list[str] | None:
@@ -77,10 +121,15 @@ def _parse_pack_ids(raw_packs: list[str] | None) -> list[str] | None:
     return resolved or None
 
 
-def build_cli_audit_payload(result: BatchAuditResult) -> dict[str, Any]:
+def build_cli_audit_payload(
+    result: BatchAuditResult,
+    *,
+    persistence: PersistAuditOutcome | None = None,
+    db_path: Path | None = None,
+) -> dict[str, Any]:
     """Serialize BatchAuditResult without dumping full raw transcript files."""
     vr = result.validation_result
-    return {
+    payload: dict[str, Any] = {
         "audit_id": result.audit_id,
         "evaluated_at_utc": result.evaluated_at_utc.isoformat(),
         "policy_packs_used": result.policy_packs_used,
@@ -115,9 +164,25 @@ def build_cli_audit_payload(result: BatchAuditResult) -> dict[str, Any]:
         },
         "conversations": [c.model_dump(mode="json") for c in result.conversation_results],
     }
+    if persistence is not None:
+        payload["persistence"] = {
+            "persisted": True,
+            "db_path": str(db_path) if db_path else None,
+            "status": persistence.status,
+            "events_appended": persistence.events_appended,
+            "latest_chain_hash": persistence.latest_chain_hash,
+        }
+    else:
+        payload["persistence"] = {"persisted": False}
+    return payload
 
 
-def _print_human_audit_report(result: BatchAuditResult) -> None:
+def _print_human_audit_report(
+    result: BatchAuditResult,
+    *,
+    persistence: PersistAuditOutcome | None = None,
+    db_path: Path | None = None,
+) -> None:
     vr = result.validation_result
     pack_labels = ", ".join(f"{p['pack_id']}@{p['version']}" for p in result.policy_packs_used)
     print(
@@ -132,6 +197,11 @@ def _print_human_audit_report(result: BatchAuditResult) -> None:
         f"violating={result.violating_count} eval_errors={result.total_evaluation_errors} "
         f"findings={result.total_findings}"
     )
+    if persistence is not None:
+        print(
+            f"persistence: status={persistence.status} db={db_path} "
+            f"events_appended={persistence.events_appended} chain_tip={persistence.latest_chain_hash}"
+        )
 
     if result.findings_by_severity:
         sev_str = ", ".join(f"{k}={v}" for k, v in sorted(result.findings_by_severity.items()))
@@ -164,6 +234,7 @@ def _run_audit_command(args: argparse.Namespace) -> int:
     limits = settings.ingestion_limits
     audit_path: Path = args.audit
     policy_dir: Path = args.policy_dir or settings.policy_dir
+    db_path = _resolve_db_path(args, settings)
 
     if not audit_path.exists() or not audit_path.is_file():
         msg = f"Input file not found: {audit_path}"
@@ -220,17 +291,181 @@ def _run_audit_command(args: argparse.Namespace) -> int:
     )
     audit_result = audit_batch(validation_result, packs)
 
+    persistence_outcome: PersistAuditOutcome | None = None
+    if not args.no_persist:
+        try:
+            repo = AuditRepository(db_path)
+            persistence_outcome = repo.save_batch_audit(audit_result)
+        except StorageError as exc:
+            if args.json_output:
+                print(
+                    orjson.dumps({"error": "STORAGE_ERROR", "message": str(exc)}).decode("utf-8")
+                )
+            else:
+                print(f"Storage error: {exc}", file=sys.stderr)
+            return 4
+
     if args.json_output:
-        payload = build_cli_audit_payload(audit_result)
+        payload = build_cli_audit_payload(
+            audit_result, persistence=persistence_outcome, db_path=db_path
+        )
         print(orjson.dumps(payload, option=orjson.OPT_INDENT_2).decode("utf-8"))
     else:
-        _print_human_audit_report(audit_result)
+        _print_human_audit_report(
+            audit_result, persistence=persistence_outcome, db_path=db_path
+        )
 
     if audit_result.total_evaluation_errors > 0:
         return 2
     if validation_result.accepted_count == 0 and validation_result.rejected_count > 0:
         return 1
     return 0
+
+
+def _run_history_command(args: argparse.Namespace) -> int:
+    settings = Settings()
+    db_path = _resolve_db_path(args, settings)
+    if args.limit < 1:
+        print("--limit must be >= 1", file=sys.stderr)
+        return 1
+    try:
+        repo = AuditRepository(db_path)
+        runs = repo.list_audit_runs(limit=args.limit)
+    except StorageError as exc:
+        if args.json_output:
+            print(orjson.dumps({"error": "STORAGE_ERROR", "message": str(exc)}).decode("utf-8"))
+        else:
+            print(f"Storage error: {exc}", file=sys.stderr)
+        return 4
+
+    if args.json_output:
+        payload = {
+            "db_path": str(db_path),
+            "runs": [r.model_dump(mode="json") for r in runs],
+        }
+        print(orjson.dumps(payload, option=orjson.OPT_INDENT_2).decode("utf-8"))
+        return 0
+
+    if not runs:
+        print(f"No persisted audit runs found (db={db_path}).")
+        return 0
+
+    print(f"Persisted audit runs (db={db_path}):")
+    for r in runs:
+        print(
+            f"  audit_id={r.audit_id} status={r.overall_status} "
+            f"evaluated_at={r.evaluated_at_utc.isoformat()} source={r.source_name or '-'} "
+            f"convs={r.total_conversations} clean={r.clean_count} violating={r.violating_count} "
+            f"findings={r.total_findings} eval_errors={r.total_evaluation_errors}"
+        )
+    return 0
+
+
+def _print_stored_audit(record: StoredAuditRecord, db_path: Path) -> None:
+    s = record.summary
+    packs_str = ", ".join(f"{p['pack_id']}@{p['version']}" for p in s.policy_packs_used)
+    print(
+        f"audit_id={s.audit_id} status={s.overall_status} source=stored_historical_snapshot "
+        f"(loaded from SQLite, not re-evaluated) db={db_path} "
+        f"evaluated_at={s.evaluated_at_utc.isoformat()} packs=[{packs_str}]"
+    )
+    if record.batch is not None:
+        b = record.batch
+        print(
+            f"batch: batch_id={b.batch_id} source={b.source_name} format={b.source_format} "
+            f"total={b.total_records} accepted={b.accepted_count} rejected={b.rejected_count}"
+        )
+    print(
+        f"summary: conversations={s.total_conversations} clean={s.clean_count} "
+        f"violating={s.violating_count} findings={s.total_findings} "
+        f"eval_errors={s.total_evaluation_errors}"
+    )
+    for cr in record.conversation_results:
+        if cr.findings or cr.evaluation_errors:
+            print(
+                f"  call_id={cr.call_id} status={cr.status} "
+                f"findings={len(cr.findings)} errors={len(cr.evaluation_errors)}"
+            )
+            for f in cr.findings:
+                print(
+                    f"    - [{f.severity.value.upper()}] {f.rule_id} ({f.policy_pack_id}@{f.policy_pack_version}): "
+                    f"{f.title} | turns={f.turn_indices} events={f.event_ids}"
+                )
+            for err in cr.evaluation_errors:
+                print(f"    ! {err.policy_pack_id}/{err.rule_id} [{err.error_type}]: {err.message}")
+
+
+def _run_show_audit_command(args: argparse.Namespace) -> int:
+    settings = Settings()
+    db_path = _resolve_db_path(args, settings)
+    audit_id = str(args.show_audit).strip()
+    if not audit_id:
+        print("--show-audit requires a non-empty audit_id.", file=sys.stderr)
+        return 1
+
+    try:
+        repo = AuditRepository(db_path)
+        record = repo.get_audit_run(audit_id)
+    except StorageError as exc:
+        if args.json_output:
+            print(orjson.dumps({"error": "STORAGE_ERROR", "message": str(exc)}).decode("utf-8"))
+        else:
+            print(f"Storage error: {exc}", file=sys.stderr)
+        return 4
+
+    if record is None:
+        msg = f"Audit run {audit_id!r} not found in {db_path}."
+        if args.json_output:
+            print(orjson.dumps({"error": "AUDIT_NOT_FOUND", "message": msg}).decode("utf-8"))
+        else:
+            print(msg, file=sys.stderr)
+        return 1
+
+    if args.json_output:
+        payload = {
+            "db_path": str(db_path),
+            "snapshot_mode": "stored_historical_record",
+            "record": record.model_dump(mode="json"),
+        }
+        print(orjson.dumps(payload, option=orjson.OPT_INDENT_2).decode("utf-8"))
+    else:
+        _print_stored_audit(record, db_path)
+    return 0
+
+
+def _run_verify_log_command(args: argparse.Namespace) -> int:
+    settings = Settings()
+    db_path = _resolve_db_path(args, settings)
+    if not db_path.exists():
+        msg = f"SQLite audit database does not exist: {db_path}"
+        if args.json_output:
+            print(orjson.dumps({"error": "DB_NOT_FOUND", "message": msg}).decode("utf-8"))
+        else:
+            print(msg, file=sys.stderr)
+        return 1
+
+    try:
+        repo = AuditRepository(db_path)
+        ver = repo.verify_audit_log()
+    except StorageError as exc:
+        if args.json_output:
+            print(orjson.dumps({"error": "STORAGE_ERROR", "message": str(exc)}).decode("utf-8"))
+        else:
+            print(f"Storage error: {exc}", file=sys.stderr)
+        return 4
+
+    if args.json_output:
+        payload = {"db_path": str(db_path), "verification": ver.model_dump(mode="json")}
+        print(orjson.dumps(payload, option=orjson.OPT_INDENT_2).decode("utf-8"))
+    else:
+        status_label = "VALID" if ver.valid else f"CORRUPTED ({ver.failure_category})"
+        print(
+            f"verify_log: status={status_label} events_checked={ver.events_checked} "
+            f"first_failing_seq_id={ver.first_failing_seq_id} tip_hash={ver.tip_hash} db={db_path}"
+        )
+        print(f"message: {ver.message}")
+
+    return 0 if ver.valid else 3
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -243,8 +478,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.show_config:
         settings = Settings()
+        db_path = _resolve_db_path(args, settings)
         print(
-            f"app={settings.app_name} db_path={settings.db_path} "
+            f"app={settings.app_name} db_path={db_path} "
             f"policy_dir={settings.policy_dir} default_policy_pack={settings.default_policy_pack}"
         )
         return 0
@@ -284,6 +520,15 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.audit is not None:
         return _run_audit_command(args)
+
+    if args.history:
+        return _run_history_command(args)
+
+    if args.show_audit is not None:
+        return _run_show_audit_command(args)
+
+    if args.verify_log:
+        return _run_verify_log_command(args)
 
     parser.print_help()
     return 0

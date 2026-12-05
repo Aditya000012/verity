@@ -1,4 +1,4 @@
-"""Pure presentation helpers mapping Ingestion and Audit results for Streamlit."""
+"""Pure presentation helpers mapping Ingestion, Audit, and Stored records for Streamlit."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ import pandas as pd
 
 from verity.detection.models import BatchAuditResult, Finding
 from verity.ingestion.models import AcceptedRecord, Conversation, ValidationResult
+from verity.storage.models import StoredAuditRecord, StoredAuditRunSummary
 
 _SEVERITY_RANK = {
     "critical": 0,
@@ -201,3 +202,56 @@ def build_evaluation_errors_dataframe(batch_audit: BatchAuditResult) -> pd.DataF
                 }
             )
     return pd.DataFrame(rows)
+
+
+def build_history_runs_dataframe(runs: list[StoredAuditRunSummary]) -> pd.DataFrame:
+    """Summarize persisted audit runs for the history table."""
+    rows = []
+    for run in runs:
+        rows.append(
+            {
+                "audit_id": run.audit_id,
+                "evaluated_at_utc": run.evaluated_at_utc.isoformat(),
+                "source_name": run.source_name or "-",
+                "overall_status": run.overall_status,
+                "conversations": run.total_conversations,
+                "clean": run.clean_count,
+                "violating": run.violating_count,
+                "findings": run.total_findings,
+                "eval_errors": run.total_evaluation_errors,
+                "packs": ", ".join(
+                    f"{p['pack_id']}@{p['version']}" for p in run.policy_packs_used
+                ),
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def build_stored_conversations_dataframe(record: StoredAuditRecord) -> pd.DataFrame:
+    """Summarize stored conversation outcomes without re-evaluating."""
+    rows = []
+    for cr in record.conversation_results:
+        highest_sev = "none"
+        if cr.findings:
+            highest_sev = min(
+                (f.severity.value for f in cr.findings),
+                key=lambda s: _SEVERITY_RANK.get(s, 99),
+            )
+        rows.append(
+            {
+                "call_id": cr.call_id,
+                "domain": cr.domain,
+                "jurisdiction": cr.jurisdiction,
+                "status": cr.status,
+                "findings_count": len(cr.findings),
+                "highest_severity": highest_sev,
+                "evaluation_errors": len(cr.evaluation_errors),
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def build_stored_findings_dataframe(record: StoredAuditRecord) -> pd.DataFrame:
+    """Flatten stored findings for inspection in the Audit History tab."""
+    all_findings = [f for cr in record.conversation_results for f in cr.findings]
+    return build_findings_dataframe(all_findings)

@@ -2,7 +2,7 @@
 
 VERITY is a modular, domain-independent audit framework for verifying autonomous voice agent transcripts against deterministic safety invariants and configurable compliance policies.
 
-> **Status:** Phase 1 (Provenance-Isolated Ingestion & Normalization) and Phase 2 (Declarative Policy Packs, Deterministic Invariant Engine, Policy Rule Engine, Audit Orchestration, CLI `--audit`, and Streamlit Audit Workbench) are complete. Persistence (SQLite WAL + tamper-evident audit chains) and benchmarking are planned for Phase 3.
+> **Status:** Phase 1 (Provenance-Isolated Ingestion & Normalization), Phase 2 (Declarative Policy Packs, Deterministic Invariants, Policy Rules & Audit Orchestration), and Phase 3 (SQLite WAL Persistence & Tamper-Evident Audit History) are complete. Dedicated 100,000-call benchmarking is deferred to Phase 4.
 
 ## Architecture & Data Flow
 
@@ -16,7 +16,8 @@ VERITY is a modular, domain-independent audit framework for verifying autonomous
    - **Invariant Engine:** Evaluates provenance spoof attempts, auth/authorization/consent prerequisites on derived trusted state, and conversation timeline/state integrity.
    - **Configurable Policy Rules:** Evaluates required disclosures, prohibited phrases, coercion/threat indicators, sensitive data exposure (including Luhn-checksum PAN detection and OTP/CVV/PIN solicitation), restricted commitments, and sequence prerequisites using clause-bounded negation and defensive-guidance guards.
    - **Audit Orchestrator:** Produces deterministic, deduplicated, evidence-linked `Finding` objects and isolates individual rule crashes into `RuleExecutionError` records so evaluation failures never masquerade as clean audits.
-5. **Presentation (`verity.cli` & `verity.dashboard`):** Both CLI `--audit` and the Streamlit Workbench call the shared `validate_and_ingest_bytes`, `normalize_conversation`, `PolicyRegistry`, and `audit_batch` pipeline.
+5. **Persistence & Tamper-Evident History (`verity.storage`):** Transactional SQLite WAL storage (`AuditRepository`) persisting ingestion batch summaries, audit runs, conversation outcomes, findings, bounded evidence references, and a canonical SHA-256 hash-chained `audit_events` log (`verify_audit_chain`).
+6. **Presentation (`verity.cli` & `verity.dashboard`):** Both CLI (`--audit`, `--history`, `--show-audit`, `--verify-log`) and the Streamlit Workbench call the shared ingestion, detection, and storage services.
 
 ## Technical Invariants vs. Configurable Business/Legal Policies
 
@@ -74,15 +75,30 @@ This project targets **Python 3.14.3** inside `.venv`. Invoke `.venv\Scripts\pyt
 # Run Phase 1 ingestion check
 .venv\Scripts\verity.exe --ingest data\samples\mixed_eval_batch.jsonl
 
-# Run Phase 2 CLI audit (human-readable)
+# Run Phase 2/3 CLI audit (validates, audits, and persists to SQLite)
 .venv\Scripts\verity.exe --audit data\samples\phase2_eval_suite.jsonl
 
-# Run Phase 2 CLI audit for specific packs in JSON mode
+# Inspect persisted audit history, a specific audit run, and verify hash chain
+.venv\Scripts\verity.exe --history
+.venv\Scripts\verity.exe --show-audit <audit_id>
+.venv\Scripts\verity.exe --verify-log
+
+# Run CLI audit for specific packs in JSON mode (or --no-persist for dry-run)
 .venv\Scripts\verity.exe --audit data\samples\phase2_eval_suite.jsonl --pack baseline_safety_v1 --pack fintech_collections_in_v1 --json
 
 # Launch the Streamlit Audit Workbench
 .venv\Scripts\python.exe -m streamlit run src\verity\dashboard\app.py
 ```
+
+## Persistence & Tamper-Evident Audit History (Phase 3)
+
+- **Database Location & Configuration:** Defaults to `<repo_root>/data/verity.db` regardless of current working directory, configurable via `VERITY_DB_PATH` or `--db <path>` (visible via `.venv\Scripts\verity.exe --show-config`).
+- **Schema & Migrations:** Versioned SQLite schema (`SCHEMA_VERSION = 1`, tracked in `schema_migrations`) enforcing `PRAGMA foreign_keys = ON`, `PRAGMA journal_mode = WAL`, `PRAGMA synchronous = NORMAL`, and `PRAGMA busy_timeout = 5000`.
+- **What Is Persisted:** Ingestion batch summaries (`ingestion_batches`, including file SHA-256 and structured rejection reasons—without retaining full raw transcript files), `audit_runs` (exact policy pack IDs/versions and aggregate counts), `conversation_audit_results`, `findings`, `evidence_references`, and `audit_events`. Storing audit evidence references is distinct from storing full raw transcripts and does not imply automated privacy-law compliance.
+- **Transactional & Idempotency Guarantees:** Detection executes before opening a `BEGIN IMMEDIATE` write transaction. Persisting an identical `audit_id`/`batch_id` is idempotent (`already_exists`, zero duplicate events), while conflicting content raises `StorageConflictError` and rolls back completely.
+- **Canonical Hash Chain (`verity-hash-v1`):** Each event binds `hash_version`, monotonic `seq_id` (starting at `1` with genesis `prev_hash = "0" * 64`), `event_id`, `event_type`, UTC ISO-8601 `occurred_at_utc`, `batch_id`, `audit_id`, canonical `payload_json` (`sort_keys=True`, `separators=(",", ":")`, `ensure_ascii=False`, `allow_nan=False`), and `prev_hash` via SHA-256. `verify_audit_chain` streams rows incrementally and independently recomputes every hash and sequence link.
+- **Threat Model & Limitations:** SQLite `BEFORE UPDATE` / `BEFORE DELETE` triggers guard against accidental mutation, **not** a privileged attacker with filesystem or SQLite admin access (who could drop triggers, delete tail rows, or rewrite and rehash the entire database). The local hash chain is therefore **tamper-evident**, not absolutely immutable. Future production hardening can export signed `(seq_id, tip_hash)` checkpoints to remote WORM storage or a KMS-backed anchoring service.
+- **SQLite Concurrency & Safe Backups:** SQLite serializes writes through a single writer lock (`BEGIN IMMEDIATE` + bounded pre-begin retry); it is suited for local/single-node workloads, not 100,000 simultaneous database writers. Back up live WAL databases safely using SQLite's online backup API (`sqlite3 .backup` / `Connection.backup()`) rather than copying raw `.db` files without `.db-wal` / `.db-shm`.
 
 ### Sample CLI Audit Output (`phase2_eval_suite.jsonl`)
 
@@ -96,5 +112,5 @@ audit: conversations=10 clean=3 violating=7 eval_errors=0 findings=20
 
 - **Deterministic pattern/state rules only:** Transcript rules use explicit phrases, regex patterns, checksums, and clause-bounded negation guards; subtle implied coercion or novel paraphrases outside configured indicators may not be detected, and deterministic rules carry no probabilistic confidence scores.
 - **No authenticated trusted runtime channel yet:** Until an authenticated runtime integration is implemented, uploaded events remain `UNVERIFIED_CLIENT`.
-- **No persistent storage yet:** Findings live in memory / CLI output / Streamlit session state; SQLite WAL storage and tamper-evident audit logs are deferred to Phase 3.
-- **Scale design vs. benchmarking:** Single-pass indexing and O(turns) evaluation prepare the engine for high-volume batching, but 100,000-daily-call throughput has not yet been benchmarked.
+- **Single-node local SQLite persistence:** Audit runs and hash-chained events persist locally in SQLite WAL without remote cryptographic anchoring yet.
+- **Scale design vs. benchmarking:** Single-pass indexing, O(turns) evaluation, and batched SQLite persistence prepare for high-volume workloads, but 100,000-daily-call throughput has not yet been benchmarked.
