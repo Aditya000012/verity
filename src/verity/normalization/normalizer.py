@@ -59,19 +59,23 @@ def normalize_utterance_text(raw_text: str) -> tuple[str, list[str]]:
 def normalize_turn(turn: TranscriptTurn) -> TranscriptTurn:
     """Populate normalized_text and normalizations_applied while preserving raw_text."""
     normalized_text, applied = normalize_utterance_text(turn.raw_text)
-    payload = turn.model_dump(mode="json")
-    payload["normalized_text"] = normalized_text
-    payload["normalizations_applied"] = applied
-    return TranscriptTurn.model_validate(payload)
+    return turn.model_copy(
+        update={
+            "normalized_text": normalized_text,
+            "normalizations_applied": applied,
+        }
+    )
 
 
 def normalize_conversation(conversation: Conversation) -> Conversation:
     """Normalize turns and timestamps without mutating original raw_text or record_evidence."""
     normalized_turns = [
-        normalize_turn(turn).model_dump(mode="json")
+        normalize_turn(turn)
         for turn in sorted(conversation.turns, key=lambda t: t.turn_index)
     ]
-    payload = conversation.model_dump(mode="json")
-    payload["turns"] = normalized_turns
-    payload["started_at_utc"] = conversation.started_at.astimezone(timezone.utc).isoformat()
-    return Conversation.model_validate(payload)
+    return conversation.model_copy(
+        update={
+            "turns": normalized_turns,
+            "started_at_utc": conversation.started_at.astimezone(timezone.utc),
+        }
+    )

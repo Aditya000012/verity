@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 import re
+from time import perf_counter
 from typing import Any, Callable, Literal
 import uuid
 
@@ -46,6 +47,7 @@ CANONICAL_TOP_LEVEL_KEYS: frozenset[str] = frozenset(
 )
 
 _CAMEL_BOUNDARY_RE = re.compile(r"([a-z0-9])([A-Z])")
+_SPLIT_KEY_RE = re.compile(r"[_\-. ]+")
 _PRIVILEGE_STEMS: tuple[str, ...] = (
     "auth",
     "verif",
@@ -78,7 +80,7 @@ def _is_diagnostic_privilege_key(key: str) -> bool:
     snake = _CAMEL_BOUNDARY_RE.sub(r"\1_\2", key).strip().lower()
     if snake in PRIVILEGE_CLAIM_KEYS:
         return True
-    tokens = [tok for tok in re.split(r"[_\-. ]+", snake) if tok]
+    tokens = [tok for tok in _SPLIT_KEY_RE.split(snake) if tok]
     if any(tok in PRIVILEGE_CLAIM_KEYS for tok in tokens):
         return True
     return any(stem in snake for stem in _PRIVILEGE_STEMS)
@@ -446,8 +448,8 @@ def _apply_and_verify_normalizer(
     normalizer: Callable[[Conversation], Conversation],
 ) -> Conversation:
     """Run normalizer on an isolated deep copy, revalidate, and compare against independent baseline."""
-    baseline = Conversation.model_validate(pre_norm.model_dump(mode="json"))
-    normalizer_input = Conversation.model_validate(pre_norm.model_dump(mode="json"))
+    baseline = pre_norm.model_copy(deep=True)
+    normalizer_input = pre_norm.model_copy(deep=True)
 
     candidate = normalizer(normalizer_input)
     if not isinstance(candidate, Conversation):
@@ -495,6 +497,7 @@ def validate_and_ingest_bytes(
     existing_call_ids: set[str] | None = None,
     normalizer: Callable[[Conversation], Conversation] | None = None,
     limits: IngestionLimits | None = None,
+    record_timings_ms: list[float] | None = None,
 ) -> ValidationResult:
     """Batch-validate uploaded JSON/JSONL bytes under untrusted-upload provenance rules."""
     active_limits = limits or IngestionLimits()
@@ -512,6 +515,7 @@ def validate_and_ingest_bytes(
     rejected: list[RejectedRecord] = []
 
     for env in batch.envelopes:
+        rec_t0 = perf_counter() if record_timings_ms is not None else 0.0
         if env.limit_error is not None:
             err_code, err_msg = env.limit_error
             err_field = (
@@ -534,6 +538,8 @@ def validate_and_ingest_bytes(
                     ],
                 )
             )
+            if record_timings_ms is not None:
+                record_timings_ms.append((perf_counter() - rec_t0) * 1000.0)
             continue
 
         if env.parse_error is not None:
@@ -552,6 +558,8 @@ def validate_and_ingest_bytes(
                     ],
                 )
             )
+            if record_timings_ms is not None:
+                record_timings_ms.append((perf_counter() - rec_t0) * 1000.0)
             continue
 
         if not isinstance(env.parsed, dict):
@@ -570,6 +578,8 @@ def validate_and_ingest_bytes(
                     ],
                 )
             )
+            if record_timings_ms is not None:
+                record_timings_ms.append((perf_counter() - rec_t0) * 1000.0)
             continue
 
         raw_obj: dict[str, Any] = env.parsed
@@ -591,6 +601,8 @@ def validate_and_ingest_bytes(
                     ],
                 )
             )
+            if record_timings_ms is not None:
+                record_timings_ms.append((perf_counter() - rec_t0) * 1000.0)
             continue
 
         if "untrusted_metadata" in raw_obj and not isinstance(raw_obj["untrusted_metadata"], dict):
@@ -609,6 +621,8 @@ def validate_and_ingest_bytes(
                     ],
                 )
             )
+            if record_timings_ms is not None:
+                record_timings_ms.append((perf_counter() - rec_t0) * 1000.0)
             continue
 
         try:
@@ -631,6 +645,8 @@ def validate_and_ingest_bytes(
                     ],
                 )
             )
+            if record_timings_ms is not None:
+                record_timings_ms.append((perf_counter() - rec_t0) * 1000.0)
             continue
 
         trusted_metadata = TrustedIngestionMetadata(
@@ -677,6 +693,8 @@ def validate_and_ingest_bytes(
                     errors=details,
                 )
             )
+            if record_timings_ms is not None:
+                record_timings_ms.append((perf_counter() - rec_t0) * 1000.0)
             continue
 
         try:
@@ -701,14 +719,16 @@ def validate_and_ingest_bytes(
                     ],
                 )
             )
+            if record_timings_ms is not None:
+                record_timings_ms.append((perf_counter() - rec_t0) * 1000.0)
             continue
 
-        revalidated_payload = conversation.model_dump(mode="json")
-        revalidated_payload["started_at_utc"] = (
-            conversation.started_at.astimezone(timezone.utc).isoformat()
+        conversation = conversation.model_copy(
+            update={
+                "started_at_utc": conversation.started_at.astimezone(timezone.utc),
+                "derived_trust_state": derived_state,
+            }
         )
-        revalidated_payload["derived_trust_state"] = derived_state.model_dump(mode="json")
-        conversation = Conversation.model_validate(revalidated_payload)
 
         if normalizer is not None:
             try:
@@ -729,6 +749,8 @@ def validate_and_ingest_bytes(
                         ],
                     )
                 )
+                if record_timings_ms is not None:
+                    record_timings_ms.append((perf_counter() - rec_t0) * 1000.0)
                 continue
 
         seen_call_ids.add(conversation.call_id)
@@ -739,6 +761,8 @@ def validate_and_ingest_bytes(
                 conversation=conversation,
             )
         )
+        if record_timings_ms is not None:
+            record_timings_ms.append((perf_counter() - rec_t0) * 1000.0)
 
     return ValidationResult(
         batch_id=batch_id,

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections import Counter
 from collections.abc import Iterable
 from datetime import datetime, timedelta, timezone
 from enum import StrEnum
@@ -19,8 +18,16 @@ _T = TypeVar("_T")
 
 def _find_duplicates(values: Iterable[_T]) -> list[_T]:
     """Return sorted distinct items that appear more than once."""
-    counts = Counter(values)
-    return sorted(item for item, count in counts.items() if count > 1)  # type: ignore[type-var]
+    seen: set[_T] = set()
+    dups: set[_T] | None = None
+    for item in values:
+        if item in seen:
+            if dups is None:
+                dups = set()
+            dups.add(item)
+        else:
+            seen.add(item)
+    return sorted(dups) if dups else []  # type: ignore[type-var]
 
 
 class IngestionLimits(BaseModel):

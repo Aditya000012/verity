@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from datetime import datetime, timezone
+from time import perf_counter
 from typing import Literal
 import uuid
 
@@ -250,6 +251,7 @@ def audit_batch(
     *,
     evaluated_at_utc: datetime | None = None,
     evaluators: dict[RuleType, RuleEvaluator] | None = None,
+    record_timings_ms: list[float] | None = None,
 ) -> BatchAuditResult:
     """Audit all Phase 1 accepted conversations using the provided PolicyPacks."""
     eval_time = evaluated_at_utc or datetime.now(timezone.utc)
@@ -258,15 +260,29 @@ def audit_batch(
     else:
         eval_time = eval_time.astimezone(timezone.utc)
 
-    conv_results = [
-        audit_conversation(
-            rec.conversation,
-            packs,
-            evaluated_at_utc=eval_time,
-            evaluators=evaluators,
-        )
-        for rec in validation_result.accepted
-    ]
+    if record_timings_ms is None:
+        conv_results = [
+            audit_conversation(
+                rec.conversation,
+                packs,
+                evaluated_at_utc=eval_time,
+                evaluators=evaluators,
+            )
+            for rec in validation_result.accepted
+        ]
+    else:
+        conv_results = []
+        for rec in validation_result.accepted:
+            t0 = perf_counter()
+            conv_results.append(
+                audit_conversation(
+                    rec.conversation,
+                    packs,
+                    evaluated_at_utc=eval_time,
+                    evaluators=evaluators,
+                )
+            )
+            record_timings_ms.append((perf_counter() - t0) * 1000.0)
     return BatchAuditResult(
         audit_id=f"audit_{uuid.uuid4().hex[:12]}",
         evaluated_at_utc=eval_time,

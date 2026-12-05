@@ -5,9 +5,12 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import hashlib
 import json
+import math
 from pathlib import Path
 import sqlite3
 from typing import Any
+
+import orjson
 
 from verity.storage.database import open_connection, write_transaction
 from verity.storage.models import AuditEventRecord, StorageConflictError, StorageError
@@ -16,8 +19,46 @@ HASH_FORMAT_VERSION = "verity-hash-v1"
 GENESIS_HASH = "0" * 64
 
 
+def _inspect_json_scalars(value: Any) -> bool:
+    """Reject non-finite floats iteratively and return True if any fallback-needed scalar exists."""
+    needs_fallback = False
+    stack: list[Any] = [value]
+    while stack:
+        node = stack.pop()
+        t = type(node)
+        if t is float:
+            if not math.isfinite(node):
+                raise ValueError(f"Non-finite float value is forbidden in canonical JSON: {node!r}")
+            needs_fallback = True
+        elif t is dict:
+            for k in node.keys():
+                if type(k) is not str:
+                    needs_fallback = True
+            stack.extend(node.values())
+        elif t is list or t is tuple:
+            stack.extend(node)
+        elif t not in (str, int, bool, type(None)):
+            # Preserve exact stdlib json.dumps behavior for IntEnum/StrEnum/subclasses/unknown types
+            if isinstance(node, float) and not math.isfinite(node):
+                raise ValueError(f"Non-finite float value is forbidden in canonical JSON: {node!r}")
+            needs_fallback = True
+    return needs_fallback
+
+
 def canonicalize_json(value: Any) -> str:
-    """Serialize JSON deterministically: UTF-8, sorted keys, explicit separators, no NaN."""
+    """Serialize JSON deterministically: UTF-8, sorted keys, explicit separators, no NaN.
+
+    Uses Rust-backed ``orjson`` when no floats are present (byte-identical to ``json.dumps``
+    on all JSON strings/ints/bools/nulls/containers), and falls back to ``json.dumps`` if
+    any finite float or large >64-bit integer is present so ``verity-hash-v1`` formatting is
+    100% preserved across historical records.
+    """
+    has_float = _inspect_json_scalars(value)
+    if not has_float:
+        try:
+            return orjson.dumps(value, option=orjson.OPT_SORT_KEYS).decode("utf-8")
+        except TypeError:
+            pass
     serialized = json.dumps(
         value,
         sort_keys=True,

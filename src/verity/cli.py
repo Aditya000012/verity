@@ -6,12 +6,14 @@ import argparse
 import hashlib
 from pathlib import Path
 import sys
+import tempfile
 from typing import Any, Sequence
 import uuid
 
 import orjson
 
 from verity import __version__
+from verity.benchmark import BenchmarkReport, WorkloadConfig, run_benchmark
 from verity.config import Settings
 from verity.detection import BatchAuditResult, audit_batch
 from verity.ingestion import validate_and_ingest_bytes
@@ -20,6 +22,7 @@ from verity.normalization import normalize_conversation
 from verity.policies import PolicyLoadError, PolicyRegistry
 from verity.storage import (
     AuditRepository,
+    ChainVerificationResult,
     PersistAuditOutcome,
     StorageError,
     StoredAuditRecord,
@@ -62,6 +65,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Run --audit without persisting results to SQLite.",
     )
     parser.add_argument(
+        "--verify",
+        action="store_true",
+        help="When passed with --audit, independently verify persisted audit-log integrity before exiting.",
+    )
+    parser.add_argument(
         "--pack",
         action="append",
         dest="packs",
@@ -98,7 +106,37 @@ def build_parser() -> argparse.ArgumentParser:
         "--json",
         action="store_true",
         dest="json_output",
-        help="Emit machine-readable JSON output for --audit, --history, --show-audit, or --verify-log.",
+        help="Emit machine-readable JSON output for --audit, --history, --show-audit, --verify-log, or --benchmark.",
+    )
+    parser.add_argument(
+        "--benchmark",
+        action="store_true",
+        help="Run reproducible Phase 4 multi-stage performance benchmark.",
+    )
+    parser.add_argument("--size", type=int, default=1000, help="Synthetic benchmark workload size (default: 1000).")
+    parser.add_argument("--batch-size", type=int, default=500, help="Conversations per benchmark batch (default: 500).")
+    parser.add_argument("--seed", type=int, default=42, help="Random seed for synthetic benchmark generation (default: 42).")
+    parser.add_argument("--min-turns", type=int, default=3, help="Minimum turns per synthetic conversation (default: 3).")
+    parser.add_argument("--max-turns", type=int, default=10, help="Maximum turns per synthetic conversation (default: 10).")
+    parser.add_argument("--clean-ratio", type=float, default=0.45, help="Fraction of clean synthetic conversations.")
+    parser.add_argument("--violation-ratio", type=float, default=0.35, help="Fraction of single-violation conversations.")
+    parser.add_argument("--multi-violation-ratio", type=float, default=0.15, help="Fraction of multi-violation conversations.")
+    parser.add_argument("--anomaly-ratio", type=float, default=0.05, help="Fraction of integrity/provenance-claim conversations.")
+    parser.add_argument("--rejected-ratio", type=float, default=0.0, help="Fraction of malformed/rejected records (default: 0.0).")
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        help="Directory for temporary benchmark DB and JSON report (defaults outside repo under system temp).",
+    )
+    parser.add_argument(
+        "--no-verify",
+        action="store_true",
+        help="Skip audit-log integrity verification stage during --benchmark.",
+    )
+    parser.add_argument(
+        "--with-concurrency",
+        action="store_true",
+        help="Run SQLite multi-reader / multi-writer concurrency experiments during --benchmark.",
     )
     return parser
 
@@ -125,6 +163,7 @@ def build_cli_audit_payload(
     result: BatchAuditResult,
     *,
     persistence: PersistAuditOutcome | None = None,
+    verification: ChainVerificationResult | None = None,
     db_path: Path | None = None,
 ) -> dict[str, Any]:
     """Serialize BatchAuditResult without dumping full raw transcript files."""
@@ -174,6 +213,8 @@ def build_cli_audit_payload(
         }
     else:
         payload["persistence"] = {"persisted": False}
+    if verification is not None:
+        payload["integrity_verification"] = verification.model_dump(mode="json")
     return payload
 
 
@@ -181,6 +222,7 @@ def _print_human_audit_report(
     result: BatchAuditResult,
     *,
     persistence: PersistAuditOutcome | None = None,
+    verification: ChainVerificationResult | None = None,
     db_path: Path | None = None,
 ) -> None:
     vr = result.validation_result
@@ -201,6 +243,12 @@ def _print_human_audit_report(
         print(
             f"persistence: status={persistence.status} db={db_path} "
             f"events_appended={persistence.events_appended} chain_tip={persistence.latest_chain_hash}"
+        )
+    if verification is not None:
+        v_label = "VALID" if verification.valid else f"CORRUPTED ({verification.failure_category})"
+        print(
+            f"integrity_verification: status={v_label} events_checked={verification.events_checked} "
+            f"tip_hash={verification.tip_hash}"
         )
 
     if result.findings_by_severity:
@@ -235,6 +283,14 @@ def _run_audit_command(args: argparse.Namespace) -> int:
     audit_path: Path = args.audit
     policy_dir: Path = args.policy_dir or settings.policy_dir
     db_path = _resolve_db_path(args, settings)
+
+    if args.verify and args.no_persist:
+        msg = "--verify requires persistence and cannot be combined with --no-persist."
+        if args.json_output:
+            print(orjson.dumps({"error": "INVALID_ARGUMENTS", "message": msg}).decode("utf-8"))
+        else:
+            print(msg, file=sys.stderr)
+        return 1
 
     if not audit_path.exists() or not audit_path.is_file():
         msg = f"Input file not found: {audit_path}"
@@ -292,10 +348,13 @@ def _run_audit_command(args: argparse.Namespace) -> int:
     audit_result = audit_batch(validation_result, packs)
 
     persistence_outcome: PersistAuditOutcome | None = None
+    verification_outcome: ChainVerificationResult | None = None
     if not args.no_persist:
         try:
             repo = AuditRepository(db_path)
             persistence_outcome = repo.save_batch_audit(audit_result)
+            if args.verify:
+                verification_outcome = repo.verify_audit_log()
         except StorageError as exc:
             if args.json_output:
                 print(
@@ -307,14 +366,22 @@ def _run_audit_command(args: argparse.Namespace) -> int:
 
     if args.json_output:
         payload = build_cli_audit_payload(
-            audit_result, persistence=persistence_outcome, db_path=db_path
+            audit_result,
+            persistence=persistence_outcome,
+            verification=verification_outcome,
+            db_path=db_path,
         )
         print(orjson.dumps(payload, option=orjson.OPT_INDENT_2).decode("utf-8"))
     else:
         _print_human_audit_report(
-            audit_result, persistence=persistence_outcome, db_path=db_path
+            audit_result,
+            persistence=persistence_outcome,
+            verification=verification_outcome,
+            db_path=db_path,
         )
 
+    if verification_outcome is not None and not verification_outcome.valid:
+        return 3
     if audit_result.total_evaluation_errors > 0:
         return 2
     if validation_result.accepted_count == 0 and validation_result.rejected_count > 0:
@@ -468,6 +535,118 @@ def _run_verify_log_command(args: argparse.Namespace) -> int:
     return 0 if ver.valid else 3
 
 
+def _print_benchmark_report(report: BenchmarkReport) -> None:
+    env = report.environment
+    cfg = report.workload_config
+    print(
+        f"VERITY Benchmark v{env.verity_version} (commit={env.git_commit or 'unavailable'}) | "
+        f"Python {env.python_version} | {env.machine_arch} ({env.cpu_logical_count or '?'} logical CPUs)"
+    )
+    print(
+        f"workload: size={cfg.size} batch_size={cfg.batch_size} seed={cfg.seed} "
+        f"turns={cfg.min_turns}..{cfg.max_turns} persist={report.persist_enabled} verify={report.verify_enabled}"
+    )
+    for name in ("ingestion", "evaluation", "persistence", "verification", "end_to_end"):
+        st_m = report.stages.get(name)
+        if st_m is None:
+            continue
+        p95 = f"{st_m.latency.p95_ms:.3f}ms" if st_m.latency.p95_ms is not None else "n/a"
+        p99 = f"{st_m.latency.p99_ms:.3f}ms" if st_m.latency.p99_ms is not None else "n/a"
+        peak_mb = (
+            f"{st_m.memory.tracemalloc_peak_bytes / (1024 * 1024):.2f}MB"
+            if st_m.memory.tracemalloc_peak_bytes is not None
+            else "n/a"
+        )
+        print(
+            f"  stage={name:<12} convs={st_m.conversations_processed} elapsed={st_m.elapsed_seconds:.4f}s "
+            f"tps={st_m.throughput_conv_per_sec:.2f}/s avg={st_m.avg_ms_per_conversation:.3f}ms "
+            f"p95({st_m.latency.granularity})={p95} p99={p99} heap_peak={peak_mb}"
+        )
+    if report.summary.get("db_size_bytes") is not None:
+        print(
+            f"storage: db_size={report.summary['db_size_bytes']} bytes "
+            f"integrity_verified={report.summary.get('integrity_verified')} report={report.report_path}"
+        )
+    for ce in report.concurrency:
+        print(
+            f"  concurrency={ce.experiment_name} writers={ce.writers} readers={ce.readers} "
+            f"ok={ce.succeeded_writes}/{ce.batches_submitted} errors={ce.lock_or_storage_errors} "
+            f"write_tps={ce.throughput_conv_per_sec:.2f}/s reads={ce.reads_completed} "
+            f"read_qps={ce.read_throughput_qps:.2f}/s valid={ce.chain_valid_after}"
+        )
+
+
+def _run_benchmark_command(args: argparse.Namespace) -> int:
+    settings = Settings()
+    policy_dir: Path = args.policy_dir or settings.policy_dir
+    try:
+        registry = PolicyRegistry(policy_dir)
+        packs = registry.resolve_packs(_parse_pack_ids(args.packs))
+        if not packs:
+            raise PolicyLoadError(f"No enabled policy packs found in {policy_dir}.")
+        cfg = WorkloadConfig(
+            size=args.size,
+            batch_size=args.batch_size,
+            seed=args.seed,
+            min_turns=args.min_turns,
+            max_turns=args.max_turns,
+            clean_ratio=args.clean_ratio,
+            violation_ratio=args.violation_ratio,
+            multi_violation_ratio=args.multi_violation_ratio,
+            anomaly_ratio=args.anomaly_ratio,
+            rejected_ratio=args.rejected_ratio,
+        )
+    except (PolicyLoadError, ValueError) as exc:
+        if args.json_output:
+            print(orjson.dumps({"error": "BENCHMARK_CONFIG_ERROR", "message": str(exc)}).decode("utf-8"))
+        else:
+            print(f"Benchmark configuration error: {exc}", file=sys.stderr)
+        return 1
+
+    persist = not args.no_persist
+    verify = persist and not args.no_verify
+    out_dir = (
+        Path(args.output_dir).expanduser().resolve()
+        if args.output_dir is not None
+        else (Path(tempfile.gettempdir()) / "verity_benchmarks").resolve()
+    )
+    out_dir.mkdir(parents=True, exist_ok=True)
+    bench_db = (
+        Path(args.db).expanduser().resolve()
+        if args.db is not None
+        else out_dir / f"bench_{cfg.size}_seed{cfg.seed}.db"
+    )
+    report_file = out_dir / f"benchmark_report_{cfg.size}_seed{cfg.seed}.json"
+
+    try:
+        report = run_benchmark(
+            cfg,
+            packs,
+            db_path=bench_db if persist else None,
+            persist=persist,
+            verify=verify,
+            include_concurrency=args.with_concurrency,
+        )
+    except StorageError as exc:
+        if args.json_output:
+            print(orjson.dumps({"error": "STORAGE_ERROR", "message": str(exc)}).decode("utf-8"))
+        else:
+            print(f"Benchmark storage error: {exc}", file=sys.stderr)
+        return 4
+    report = report.model_copy(update={"report_path": str(report_file)})
+    report_bytes = orjson.dumps(report.model_dump(mode="json"), option=orjson.OPT_INDENT_2)
+    report_file.write_bytes(report_bytes)
+
+    if args.json_output:
+        print(report_bytes.decode("utf-8"))
+    else:
+        _print_benchmark_report(report)
+
+    if report.summary.get("integrity_verified") is False:
+        return 3
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(list(argv) if argv is not None else None)
@@ -529,6 +708,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.verify_log:
         return _run_verify_log_command(args)
+
+    if args.benchmark:
+        return _run_benchmark_command(args)
 
     parser.print_help()
     return 0

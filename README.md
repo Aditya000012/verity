@@ -75,8 +75,8 @@ This project targets **Python 3.14.3** inside `.venv`. Invoke `.venv\Scripts\pyt
 # Run Phase 1 ingestion check
 .venv\Scripts\verity.exe --ingest data\samples\mixed_eval_batch.jsonl
 
-# Run Phase 2/3 CLI audit (validates, audits, and persists to SQLite)
-.venv\Scripts\verity.exe --audit data\samples\phase2_eval_suite.jsonl
+# Run Phase 2/3 CLI audit (validates, audits, persists; add --verify for one-command integrity check)
+.venv\Scripts\verity.exe --audit data\samples\phase2_eval_suite.jsonl --verify
 
 # Inspect persisted audit history, a specific audit run, and verify hash chain
 .venv\Scripts\verity.exe --history
@@ -85,6 +85,9 @@ This project targets **Python 3.14.3** inside `.venv`. Invoke `.venv\Scripts\pyt
 
 # Run CLI audit for specific packs in JSON mode (or --no-persist for dry-run)
 .venv\Scripts\verity.exe --audit data\samples\phase2_eval_suite.jsonl --pack baseline_safety_v1 --pack fintech_collections_in_v1 --json
+
+# Run Phase 4 reproducible benchmark (stores artifacts in system TEMP by default)
+.venv\Scripts\verity.exe --benchmark --size 1000 --batch-size 500 --seed 42 --with-concurrency
 
 # Launch the Streamlit Audit Workbench
 .venv\Scripts\python.exe -m streamlit run src\verity\dashboard\app.py

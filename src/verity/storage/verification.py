@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from collections import defaultdict
 from datetime import datetime, timezone
-import json
 from pathlib import Path
 import re
 import sqlite3
 from typing import Any
+
+import orjson
 
 from verity.storage.audit_log import (
     GENESIS_HASH,
@@ -29,12 +30,8 @@ from verity.storage.models import ChainVerificationResult, StorageError
 _SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
-def _reject_nonfinite(token: str) -> Any:
-    raise ValueError(f"Non-finite JSON constant is forbidden: {token!r}")
-
-
 def _parse_strict_json(raw: str) -> Any:
-    return json.loads(raw, parse_constant=_reject_nonfinite)
+    return orjson.loads(raw)
 
 
 def _is_valid_utf8_str(value: Any, *, allow_empty: bool = False) -> bool:
@@ -754,7 +751,7 @@ def verify_audit_chain_conn(
 
             # 5. Canonical JSON payload check
             try:
-                parsed_payload = json.loads(payload_json, parse_constant=_reject_nonfinite)
+                parsed_payload = _parse_strict_json(payload_json)
                 if not isinstance(parsed_payload, dict):
                     raise ValueError("payload must be a JSON object")
                 if canonicalize_json(parsed_payload) != payload_json:

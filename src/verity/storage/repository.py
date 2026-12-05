@@ -87,14 +87,18 @@ class AuditRepository:
 
     def __init__(self, db_path: Path) -> None:
         self.db_path = db_path.expanduser().resolve()
+        self._initialized = False
 
     def ensure_initialized(self) -> int:
         """Idempotently initialize or migrate the SQLite database."""
-        return initialize_database(self.db_path)
+        ver = initialize_database(self.db_path)
+        self._initialized = True
+        return ver
 
     def save_batch_audit(self, batch_audit: BatchAuditResult) -> PersistAuditOutcome:
         """Persist batch, audit run, conversations, findings, evidence, and audit events atomically."""
-        self.ensure_initialized()
+        if not self._initialized or not self.db_path.exists():
+            self.ensure_initialized()
 
         def _tx() -> PersistAuditOutcome:
             vr = batch_audit.validation_result
