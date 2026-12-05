@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="144" height="28" viewBox="0 0 144 28" role="img" aria-label="VERITY">
+  <rect x="2" y="4" width="20" height="20" rx="4" fill="#1D4ED8"/>
+  <path d="M7.5 10.5L12 19L16.5 10.5" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="30" y="19" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="700" letter-spacing="0.06em" fill="#111827">VERITY</text>
+</svg>

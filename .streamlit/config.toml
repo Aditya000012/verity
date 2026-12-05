@@ -1,0 +1,82 @@
+# VERITY Light Enterprise Theme (Streamlit 1.68+)
+# Neutral off-white canvas, clean white surfaces, charcoal text, single cobalt-indigo accent.
+
+[theme]
+base = "light"
+primaryColor = "#1D4ED8"
+backgroundColor = "#F8FAFC"
+secondaryBackgroundColor = "#FFFFFF"
+codeBackgroundColor = "#F1F5F9"
+textColor = "#111827"
+linkColor = "#1D4ED8"
+borderColor = "#E2E8F0"
+codeTextColor = "#1E293B"
+showWidgetBorder = true
+showSidebarBorder = true
+baseRadius = "6px"
+buttonRadius = "6px"
+paddingTop = "1.25rem"
+paddingBottom = "2.5rem"
+
+font = "'Inter':https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+headingFont = "'Inter':https://fonts.googleapis.com/css2?family=Inter:wght@600;700&display=swap"
+codeFont = "'JetBrains Mono':https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap"
+baseFontSize = 14
+baseFontWeight = 400
+codeFontSize = "0.85rem"
+headingFontSizes = ["22px", "18px", "15px", "14px", "13px", "12px"]
+headingFontWeights = [600, 600, 600, 600, 500, 500]
+metricValueFontSize = "1.5rem"
+metricValueFontWeight = 600
+linkUnderline = false
+
+greenColor = "#15803D"
+redColor = "#B91C1C"
+yellowColor = "#A16207"
+orangeColor = "#C2410C"
+blueColor = "#1D4ED8"
+violetColor = "#4338CA"
+grayColor = "#64748B"
+
+chartCategoricalColors = [
+    "#1D4ED8",
+    "#475569",
+    "#0F766E",
+    "#B91C1C",
+    "#C2410C",
+    "#64748B",
+]
+
+chartSequentialColors = [
+    "#EFF6FF",
+    "#DBEAFE",
+    "#BFDBFE",
+    "#93C5FD",
+    "#60A5FA",
+    "#3B82F6",
+    "#2563EB",
+    "#1D4ED8",
+    "#1E40AF",
+    "#1E3A8A",
+]
+
+dataframeBorderColor = "#E2E8F0"
+dataframeHeaderBackgroundColor = "#F1F5F9"
+dataframeHeaderTextColor = "#334155"
+
+[theme.sidebar]
+backgroundColor = "#F1F5F9"
+secondaryBackgroundColor = "#FFFFFF"
+codeBackgroundColor = "#E2E8F0"
+textColor = "#1E293B"
+codeTextColor = "#0F172A"
+borderColor = "#E2E8F0"
+primaryColor = "#1D4ED8"
+linkColor = "#1D4ED8"
+dataframeBorderColor = "#E2E8F0"
+dataframeHeaderBackgroundColor = "#E2E8F0"
+paddingTop = "0.75rem"
+paddingBottom = "1.25rem"
+
+[browser]
+gatherUsageStats = false

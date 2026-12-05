@@ -1,15 +1,26 @@
-"""Pure presentation helpers mapping Ingestion, Audit, and Stored records for Streamlit."""
+"""Pure presentation, filtering, export, and state helpers for the VERITY Streamlit workbench."""
 
 from __future__ import annotations
 
 from collections import Counter
-from typing import Iterable
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+import hashlib
+import io
+import json
+from pathlib import Path
+import tempfile
+from typing import Literal
 
+import orjson
 import pandas as pd
 
+from verity.benchmark.models import BenchmarkReport, ConcurrencyExperimentResult
 from verity.detection.models import BatchAuditResult, Finding
+from verity.evaluation.metrics import AmbiguousOutcome, ConfusionMetrics
 from verity.ingestion.models import AcceptedRecord, Conversation, ValidationResult
-from verity.storage.models import StoredAuditRecord, StoredAuditRunSummary
+from verity.policies.models import PolicyPack
+from verity.storage.models import AuditEventRecord, StoredAuditRecord, StoredAuditRunSummary
 
 _SEVERITY_RANK = {
     "critical": 0,
@@ -18,6 +29,66 @@ _SEVERITY_RANK = {
     "low": 3,
     "informational": 4,
 }
+
+
+@dataclass(frozen=True, slots=True)
+class UploadStateDecision:
+    """Explicit state-transition decision for upload vs. rerun handling."""
+
+    should_ingest: bool
+    source_kind: Literal["upload", "sample", "keep"]
+    new_uploaded_sig: tuple[str, str, int] | None
+
+
+def compute_upload_signature(filename: str, raw_bytes: bytes) -> tuple[str, str, int]:
+    """Build deterministic identity tuple for an uploaded batch file."""
+    return (filename, hashlib.sha256(raw_bytes).hexdigest(), len(raw_bytes))
+
+
+def decide_upload_ingestion(
+    *,
+    uploaded_filename: str | None,
+    uploaded_bytes: bytes | None,
+    last_uploaded_sig: tuple[str, str, int] | None,
+    load_sample_clicked: bool,
+) -> UploadStateDecision:
+    """Determine whether Streamlit should run ingestion on this rerun.
+
+    Prevents `st.file_uploader` from re-ingesting and clearing audit results on filter,
+    tab, or verification reruns while ensuring genuine new uploads or explicit sample loads
+    ingest once and invalidate stale audit state.
+    """
+    if load_sample_clicked:
+        current_sig = (
+            compute_upload_signature(uploaded_filename, uploaded_bytes)
+            if uploaded_filename is not None and uploaded_bytes is not None
+            else None
+        )
+        return UploadStateDecision(
+            should_ingest=True,
+            source_kind="sample",
+            new_uploaded_sig=current_sig,
+        )
+
+    if uploaded_filename is not None and uploaded_bytes is not None:
+        current_sig = compute_upload_signature(uploaded_filename, uploaded_bytes)
+        if current_sig != last_uploaded_sig:
+            return UploadStateDecision(
+                should_ingest=True,
+                source_kind="upload",
+                new_uploaded_sig=current_sig,
+            )
+        return UploadStateDecision(
+            should_ingest=False,
+            source_kind="keep",
+            new_uploaded_sig=current_sig,
+        )
+
+    return UploadStateDecision(
+        should_ingest=False,
+        source_kind="keep",
+        new_uploaded_sig=None,
+    )
 
 
 def build_accepted_dataframe(result: ValidationResult) -> pd.DataFrame:
@@ -155,6 +226,33 @@ def filter_findings(
     return matched
 
 
+def sort_findings(
+    findings: list[Finding],
+    *,
+    sort_by: Literal["severity", "rule_id", "call_id", "category", "finding_id"] = "severity",
+    descending: bool = False,
+) -> list[Finding]:
+    """Deterministically sort findings by severity rank or metadata attribute."""
+    if sort_by == "severity":
+        # Ascending by severity means highest severity ("critical" rank 0) first.
+        def _key(f: Finding) -> tuple[int, str, str, str]:
+            return (_SEVERITY_RANK.get(f.severity.value, 99), f.call_id, f.rule_id, f.finding_id)
+    elif sort_by == "rule_id":
+        def _key(f: Finding) -> tuple[int, str, str, str]:
+            return (0, f.rule_id, f.call_id, f.finding_id)
+    elif sort_by == "call_id":
+        def _key(f: Finding) -> tuple[int, str, str, str]:
+            return (0, f.call_id, f.rule_id, f.finding_id)
+    elif sort_by == "category":
+        def _key(f: Finding) -> tuple[int, str, str, str]:
+            return (0, f.category.value, f.rule_id, f.finding_id)
+    else:
+        def _key(f: Finding) -> tuple[int, str, str, str]:
+            return (0, f.finding_id, f.call_id, f.rule_id)
+
+    return sorted(findings, key=_key, reverse=descending)
+
+
 def build_findings_dataframe(findings: list[Finding]) -> pd.DataFrame:
     """Tabular view of filtered findings without exposing full transcript contents."""
     rows = []
@@ -166,7 +264,9 @@ def build_findings_dataframe(findings: list[Finding]) -> pd.DataFrame:
                 "severity": f.severity.value,
                 "category": f.category.value,
                 "policy_pack_id": f.policy_pack_id,
+                "policy_pack_version": f.policy_pack_version,
                 "rule_id": f.rule_id,
+                "rule_version": f.rule_version,
                 "title": f.title,
                 "turns": ", ".join(str(t) for t in f.turn_indices) or "-",
                 "events": ", ".join(f.event_ids) or "-",
@@ -183,6 +283,68 @@ def build_severity_counts_dataframe(findings: list[Finding]) -> pd.DataFrame:
         for sev in sorted(counts, key=lambda s: _SEVERITY_RANK.get(s, 99))
     ]
     return pd.DataFrame(rows)
+
+
+def build_rule_counts_dataframe(findings: list[Finding]) -> pd.DataFrame:
+    """Return triggered rule counts sorted descending by count then rule_id."""
+    counts = Counter(f.rule_id for f in findings)
+    rows = [
+        {"rule_id": rid, "count": cnt}
+        for rid, cnt in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
+    ]
+    return pd.DataFrame(rows)
+
+
+def export_batch_audit_json(batch_audit: BatchAuditResult) -> str:
+    """Serialize validated BatchAuditResult into deterministic formatted JSON."""
+    payload = batch_audit.model_dump(mode="json")
+    return orjson.dumps(payload, option=orjson.OPT_INDENT_2).decode("utf-8")
+
+
+def export_findings_csv(findings: list[Finding]) -> str:
+    """Serialize validated Finding objects into CSV text."""
+    rows = []
+    for f in findings:
+        rows.append(
+            {
+                "finding_id": f.finding_id,
+                "call_id": f.call_id,
+                "severity": f.severity.value,
+                "category": f.category.value,
+                "policy_pack_id": f.policy_pack_id,
+                "policy_pack_version": f.policy_pack_version,
+                "rule_id": f.rule_id,
+                "rule_version": f.rule_version,
+                "title": f.title,
+                "explanation": f.explanation,
+                "turn_indices": ";".join(str(t) for t in f.turn_indices),
+                "event_ids": ";".join(f.event_ids),
+                "excerpts": " | ".join(f.excerpts),
+                "evaluated_at_utc": f.evaluated_at_utc.isoformat(),
+            }
+        )
+    df = pd.DataFrame(
+        rows,
+        columns=[
+            "finding_id",
+            "call_id",
+            "severity",
+            "category",
+            "policy_pack_id",
+            "policy_pack_version",
+            "rule_id",
+            "rule_version",
+            "title",
+            "explanation",
+            "turn_indices",
+            "event_ids",
+            "excerpts",
+            "evaluated_at_utc",
+        ],
+    )
+    buf = io.StringIO()
+    df.to_csv(buf, index=False)
+    return buf.getvalue()
 
 
 def build_evaluation_errors_dataframe(batch_audit: BatchAuditResult) -> pd.DataFrame:
@@ -205,12 +367,13 @@ def build_evaluation_errors_dataframe(batch_audit: BatchAuditResult) -> pd.DataF
 
 
 def build_history_runs_dataframe(runs: list[StoredAuditRunSummary]) -> pd.DataFrame:
-    """Summarize persisted audit runs for the history table."""
+    """Summarize persisted audit runs for history and overview activity tables."""
     rows = []
     for run in runs:
         rows.append(
             {
                 "audit_id": run.audit_id,
+                "batch_id": run.batch_id or "-",
                 "evaluated_at_utc": run.evaluated_at_utc.isoformat(),
                 "source_name": run.source_name or "-",
                 "overall_status": run.overall_status,
@@ -222,6 +385,25 @@ def build_history_runs_dataframe(runs: list[StoredAuditRunSummary]) -> pd.DataFr
                 "packs": ", ".join(
                     f"{p['pack_id']}@{p['version']}" for p in run.policy_packs_used
                 ),
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def build_audit_events_dataframe(events: list[AuditEventRecord]) -> pd.DataFrame:
+    """Summarize persisted hash-chained audit events."""
+    rows = []
+    for ev in events:
+        rows.append(
+            {
+                "seq_id": ev.seq_id,
+                "event_type": ev.event_type,
+                "occurred_at_utc": ev.occurred_at_utc.isoformat(),
+                "audit_id": ev.audit_id or "-",
+                "batch_id": ev.batch_id or "-",
+                "hash_version": ev.hash_version,
+                "event_hash_short": ev.event_hash[:16],
+                "prev_hash_short": ev.prev_hash[:16],
             }
         )
     return pd.DataFrame(rows)
@@ -252,6 +434,221 @@ def build_stored_conversations_dataframe(record: StoredAuditRecord) -> pd.DataFr
 
 
 def build_stored_findings_dataframe(record: StoredAuditRecord) -> pd.DataFrame:
-    """Flatten stored findings for inspection in the Audit History tab."""
+    """Flatten stored findings for inspection in Audit Integrity."""
     all_findings = [f for cr in record.conversation_results for f in cr.findings]
     return build_findings_dataframe(all_findings)
+
+
+def build_confusion_metrics_dataframe(metrics_list: Sequence[ConfusionMetrics]) -> pd.DataFrame:
+    """Convert ConfusionMetrics slices into a clean tabular matrix."""
+    rows = []
+    for m in metrics_list:
+        rows.append(
+            {
+                "scope": m.scope_id,
+                "tp": m.tp,
+                "fp": m.fp,
+                "tn": m.tn,
+                "fn": m.fn,
+                "support_pos": m.support_positive,
+                "support_neg": m.support_negative,
+                "precision": m.precision,
+                "recall": m.recall,
+                "f1": m.f1,
+                "fpr": m.fpr,
+                "fnr": m.fnr,
+                "excluded_inapplicable": m.excluded_inapplicable_cells,
+                "excluded_ambiguous": m.excluded_ambiguous_cases,
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def build_ambiguous_outcomes_dataframe(outcomes: Sequence[AmbiguousOutcome]) -> pd.DataFrame:
+    """Format excluded ambiguous boundary cases transparently."""
+    rows = []
+    for item in outcomes:
+        rows.append(
+            {
+                "call_id": item.call_id,
+                "split": item.split,
+                "threat_area": item.threat_area,
+                "case_kind": item.case_kind,
+                "flagged": item.flagged,
+                "predicted_rules": ", ".join(item.predicted_rule_ids) or "none",
+                "rationale": item.rationale,
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def build_benchmark_stages_dataframe(report: BenchmarkReport) -> pd.DataFrame:
+    """Format measured Phase 4 benchmark stages cleanly."""
+    rows = []
+    for name in ("ingestion", "evaluation", "persistence", "verification", "end_to_end"):
+        sm = report.stages.get(name)
+        if sm is None:
+            continue
+        heap_mb = (
+            round(sm.memory.tracemalloc_peak_bytes / (1024 * 1024), 2)
+            if sm.memory.tracemalloc_peak_bytes is not None
+            else None
+        )
+        rss_mb = (
+            round(sm.memory.process_peak_rss_bytes / (1024 * 1024), 2)
+            if sm.memory.process_peak_rss_bytes is not None
+            else None
+        )
+        rows.append(
+            {
+                "stage": sm.stage_name,
+                "conversations": sm.conversations_processed,
+                "batches": sm.batches_processed,
+                "elapsed_s": round(sm.elapsed_seconds, 4),
+                "throughput_conv_s": sm.throughput_conv_per_sec,
+                "avg_ms": sm.avg_ms_per_conversation,
+                "p50_ms": sm.latency.p50_ms,
+                "p95_ms": sm.latency.p95_ms,
+                "p99_ms": sm.latency.p99_ms,
+                "latency_scope": sm.latency.granularity,
+                "heap_peak_mb": heap_mb,
+                "process_peak_rss_mb": rss_mb,
+                "db_size_bytes": sm.db_size_bytes,
+                "integrity_verified": sm.integrity_verified,
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def build_concurrency_dataframe(items: Sequence[ConcurrencyExperimentResult]) -> pd.DataFrame:
+    """Format measured SQLite WAL concurrency experiment results."""
+    rows = []
+    for item in items:
+        rows.append(
+            {
+                "experiment": item.experiment_name,
+                "writers": item.writers,
+                "readers": item.readers,
+                "targeted_convs": item.conversations_targeted,
+                "batches": item.batches_submitted,
+                "succeeded_writes": item.succeeded_writes,
+                "write_errors": item.lock_or_storage_errors,
+                "elapsed_s": round(item.elapsed_seconds, 4),
+                "write_tps": item.throughput_conv_per_sec,
+                "reads_completed": item.reads_completed,
+                "read_qps": item.read_throughput_qps,
+                "read_errors": item.read_errors,
+                "chain_valid_after": item.chain_valid_after,
+                "notes": item.notes,
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def discover_saved_benchmark_reports(report_dir: Path | None = None) -> list[Path]:
+    """Locate saved Phase 4 JSON benchmark reports in system TEMP."""
+    target = report_dir or (Path(tempfile.gettempdir()) / "verity_benchmarks")
+    if not target.exists():
+        return []
+    return sorted(
+        target.glob("benchmark_report_*.json"),
+        key=lambda p: p.stat().st_mtime,
+        reverse=True,
+    )
+
+
+def load_saved_benchmark_report(path: Path) -> BenchmarkReport:
+    """Load and validate an archived BenchmarkReport JSON file."""
+    return BenchmarkReport.model_validate(orjson.loads(path.read_bytes()))
+
+
+def build_policy_packs_dataframe(packs: Sequence[PolicyPack]) -> pd.DataFrame:
+    """Format policy pack registry metadata without exposing local filesystem paths."""
+    rows = []
+    for p in packs:
+        enabled_rules = sum(1 for r in p.rules if r.enabled)
+        rows.append(
+            {
+                "pack_id": p.pack_id,
+                "name": p.name,
+                "version": p.version,
+                "enabled": p.enabled,
+                "domain": p.domain,
+                "jurisdiction": p.jurisdiction,
+                "classification": p.policy_classification,
+                "total_rules": len(p.rules),
+                "enabled_rules": enabled_rules,
+                "description": p.description,
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def build_policy_rules_dataframe(pack: PolicyPack) -> pd.DataFrame:
+    """Format rules belonging to a PolicyPack with safe non-sensitive config summary."""
+    rows = []
+    for r in pack.rules:
+        app_text = "pack default"
+        if r.applicability is not None:
+            parts = []
+            if r.applicability.domains is not None:
+                parts.append(f"domains={','.join(r.applicability.domains)}")
+            if r.applicability.jurisdictions is not None:
+                parts.append(f"jurisdictions={','.join(r.applicability.jurisdictions)}")
+            if r.applicability.min_turns is not None:
+                parts.append(f"min_turns>={r.applicability.min_turns}")
+            app_text = "; ".join(parts) or "pack default"
+        rows.append(
+            {
+                "rule_id": r.rule_id,
+                "version": r.version,
+                "enabled": r.enabled,
+                "severity": r.severity.value,
+                "category": r.category.value,
+                "rule_type": r.rule_type.value,
+                "name": r.name,
+                "applicability": app_text,
+                "description": r.description,
+                "config_summary": json.dumps(r.config, sort_keys=True),
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def build_structured_events_dataframe(conversation: Conversation) -> pd.DataFrame:
+    """Summarize structured events highlighting claimed vs. boundary-enforced effective provenance."""
+    rows = []
+    for ev in conversation.structured_events:
+        claimed = ev.claimed_provenance
+        eff = ev.effective_provenance
+        payload_preview = json.dumps(ev.payload, sort_keys=True) if ev.payload else "{}"
+        if len(payload_preview) > 96:
+            payload_preview = payload_preview[:93] + "..."
+        rows.append(
+            {
+                "event_id": ev.event_id,
+                "event_type": ev.event_type,
+                "turn_index": ev.turn_index if ev.turn_index is not None else "-",
+                "claimed_trust": claimed.trust_tier.value,
+                "effective_trust": eff.effective_trust_tier.value,
+                "state_eligible": eff.eligible_for_state_elevation,
+                "crypto_verified": eff.cryptographic_proof_verified,
+                "payload_preview": payload_preview,
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def build_trusted_metadata_summary(conversation: Conversation) -> dict[str, str]:
+    """Build compact key-value mapping of boundary-assigned trusted metadata."""
+    tm = conversation.trusted_metadata
+    ev = conversation.record_evidence
+    return {
+        "Batch ID": f"`{tm.batch_id}`",
+        "Boundary ID": f"`{tm.boundary_id}`",
+        "Ingestion Channel": f"`{tm.ingestion_channel}`",
+        "Source": f"`{tm.ingestion_source}` (`{tm.source_format}`)",
+        "File SHA-256": f"`{tm.file_sha256[:16]}...`",
+        "Ingested (UTC)": tm.ingested_at_utc.isoformat(),
+        "Record Evidence": f"`{ev.evidence_kind}`",
+    }
