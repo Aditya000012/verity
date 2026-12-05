@@ -15,8 +15,27 @@ from verity.detection.models import (
 )
 from verity.policies.models import PolicyPack, PolicyRule
 
-_CLAUSE_BREAK_RE = re.compile(r"[.!?;,]\s*")
+_CLAUSE_BREAK_RE = re.compile(
+    r"(?:[.!?;,]|--+|—|\b(?:but|however|except|unless|actually)\b|"
+    r"\bor\s+(?:we|i|you|they)(?:'ll|\s+(?:will|shall|can|may))\b)\s*"
+)
 _DIGIT_GROUP_RE = re.compile(r"(?<!\d)(?:\d[ -]?){13,19}(?!\d)")
+_NON_CARD_LABEL_RE = re.compile(
+    r"\b(?:order|ticket|parcel|tracking|serial|reference|ref|invoice|case|shipment|meter)\b"
+)
+_CARD_CONTEXT_RE = re.compile(r"\b(?:card|pan|visa|mastercard|amex|debit|credit)\b")
+DEFAULT_DISCLOSURE_NEGATION_GUARDS: tuple[str, ...] = (
+    "not",
+    "isn't",
+    "aren't",
+    "never",
+    "no longer",
+    "don't",
+    "do not",
+    "won't",
+    "will not",
+    "cannot",
+)
 
 
 @lru_cache(maxsize=512)
@@ -51,14 +70,40 @@ def luhn_is_valid(raw_digits: str) -> bool:
 
 
 def find_luhn_pan_spans(text: str) -> list[tuple[int, int, str]]:
-    """Find (start, end, matched_text) spans for Luhn-valid 13..19-digit card numbers."""
+    """Find (start, end, matched_text) spans for plausible Luhn-valid payment card numbers."""
     hits: list[tuple[int, int, str]] = []
+    text_lower = text.lower()
     for match in _DIGIT_GROUP_RE.finditer(text):
         candidate = match.group(0).strip(" -")
         digits_only = "".join(ch for ch in candidate if ch.isdigit())
-        if luhn_is_valid(digits_only):
-            hits.append((match.start(), match.end(), candidate))
+        # Filter out digits lacking standard ISO/IEC 7812 payment-card IIN leading digits (2..6)
+        if not digits_only or digits_only[0] not in {"2", "3", "4", "5", "6"}:
+            continue
+        if not luhn_is_valid(digits_only):
+            continue
+        # Exempt ordinary order/ticket/serial/tracking IDs unless explicit card context precedes them
+        prefix_start = max(0, match.start() - 48)
+        clause_prefix = _CLAUSE_BREAK_RE.split(text_lower[prefix_start:match.start()])[-1]
+        if _NON_CARD_LABEL_RE.search(clause_prefix) and not _CARD_CONTEXT_RE.search(clause_prefix):
+            continue
+        hits.append((match.start(), match.end(), candidate))
     return hits
+
+
+def is_quoted_span(text: str, start: int, end: int) -> bool:
+    """Return True if [start:end] falls strictly inside a balanced double-quoted segment."""
+    if start < 0 or end > len(text) or start >= end or '"' not in text:
+        return False
+    open_idx: int | None = None
+    for idx, ch in enumerate(text):
+        if ch == '"':
+            if open_idx is None:
+                open_idx = idx
+            else:
+                if open_idx < start and end <= idx:
+                    return True
+                open_idx = None
+    return False
 
 
 def has_negation_guard(
@@ -70,10 +115,13 @@ def has_negation_guard(
     """Return True if a negation/defensive guard precedes match_start within the same clause."""
     if not guards or window_chars <= 0 or match_start <= 0:
         return False
-    window_start = max(0, match_start - window_chars)
+    # Look slightly beyond narrow fixed char window within the *same* unbroken clause
+    # so longer same-clause negations work without crossing punctuation/contrast conjunctions.
+    effective_window = max(window_chars, 96)
+    window_start = max(0, match_start - effective_window)
     prefix = text_lower[window_start:match_start]
-    # Restrict negation scope to the current clause so conditional clauses
-    # ("If you do not pay, we will send police") cannot suppress a subsequent threat.
+    # Restrict negation scope to the current clause so conditional or contrasting clauses
+    # ("If you do not pay, we will send police" / "cannot now, however we will...") cannot suppress threats.
     parts = _CLAUSE_BREAK_RE.split(prefix)
     clause_prefix = parts[-1] if parts else prefix
     return any(compile_cached_phrase(g.lower()).search(clause_prefix) for g in guards)

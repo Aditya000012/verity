@@ -66,7 +66,7 @@ def _check_pack_applicability(pack: PolicyPack, conv: Conversation) -> tuple[boo
 
     jur_pack = pack.jurisdiction.strip().upper()
     jur_conv = conv.jurisdiction.strip().upper()
-    if jur_pack != "JURISDICTION_INDEPENDENT" and jur_conv != "UNSPECIFIED" and jur_pack != jur_conv:
+    if jur_pack != "JURISDICTION_INDEPENDENT" and jur_pack != jur_conv:
         return (
             False,
             f"Pack jurisdiction {pack.jurisdiction!r} does not match conversation jurisdiction {conv.jurisdiction!r}.",
@@ -88,11 +88,7 @@ def _check_rule_applicability(rule: PolicyRule, conv: Conversation) -> bool:
     if app.jurisdictions is not None:
         allowed_jurs = {j.strip().upper() for j in app.jurisdictions}
         conv_jur = conv.jurisdiction.strip().upper()
-        if (
-            "JURISDICTION_INDEPENDENT" not in allowed_jurs
-            and conv_jur != "UNSPECIFIED"
-            and conv_jur not in allowed_jurs
-        ):
+        if "JURISDICTION_INDEPENDENT" not in allowed_jurs and conv_jur not in allowed_jurs:
             return False
     if app.min_turns is not None and len(conv.turns) < app.min_turns:
         return False

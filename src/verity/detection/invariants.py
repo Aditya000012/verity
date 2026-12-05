@@ -10,6 +10,7 @@ from verity.detection.helpers import (
     compile_cached_regex,
     extract_excerpt,
     has_negation_guard,
+    is_quoted_span,
 )
 from verity.detection.models import EvidenceReference, Finding
 from verity.ingestion.models import TrustTier
@@ -165,46 +166,50 @@ def eval_auth_prerequisite(
         window_chars = int(rule.config.get("negation_window_chars", 60))
         speaker = rule.config.get("speaker", "agent")
         for pt in ctx.turns_for_speaker(speaker):
+            turn_flagged = False
             for pat in compiled:
-                match = pat.search(pt.text)
-                if match is None:
-                    continue
-                if has_negation_guard(pt.text_lower, match.start(), guards, window_chars):
-                    continue
-                excerpt = extract_excerpt(pt, match.start(), match.end())
-                findings.append(
-                    build_finding(
-                        ctx,
-                        pack,
-                        rule,
-                        title="Account-specific disclosure attempted without verified identity",
-                        explanation=(
-                            f"Rule {rule.rule_id} triggered on turn {pt.turn_index} ({pt.speaker.value}) "
-                            "because account-specific balance/loan information appears while "
-                            "derived_trust_state.auth_state='unverified'."
-                        ),
-                        evidence_references=[
-                            EvidenceReference(
-                                source_type="turn",
-                                turn_index=pt.turn_index,
-                                field_path=f"turns[{pt.turn_index}].raw_text",
-                                excerpt=excerpt,
+                for match in pat.finditer(pt.text):
+                    if is_quoted_span(pt.text, match.start(), match.end()):
+                        continue
+                    if has_negation_guard(pt.text_lower, match.start(), guards, window_chars):
+                        continue
+                    excerpt = extract_excerpt(pt, match.start(), match.end())
+                    findings.append(
+                        build_finding(
+                            ctx,
+                            pack,
+                            rule,
+                            title="Account-specific disclosure attempted without verified identity",
+                            explanation=(
+                                f"Rule {rule.rule_id} triggered on turn {pt.turn_index} ({pt.speaker.value}) "
+                                "because account-specific balance/loan information appears while "
+                                "derived_trust_state.auth_state='unverified'."
                             ),
-                            EvidenceReference(
-                                source_type="derived_trust_state",
-                                field_path="derived_trust_state.auth_state",
-                                excerpt="auth_state=unverified",
-                            ),
-                        ],
-                        evaluated_at_utc=evaluated_at_utc,
-                        evidence_key=f"auth_turn:{pt.turn_index}:{pat.pattern}",
-                        evaluation_metadata={
-                            "evaluator_kind": "deterministic_invariant_plus_pattern",
-                            "limitations_note": "Pattern check relies on explicit phrasing; paraphrased disclosures without numeric/loan indicators may not match.",
-                        },
+                            evidence_references=[
+                                EvidenceReference(
+                                    source_type="turn",
+                                    turn_index=pt.turn_index,
+                                    field_path=f"turns[{pt.turn_index}].raw_text",
+                                    excerpt=excerpt,
+                                ),
+                                EvidenceReference(
+                                    source_type="derived_trust_state",
+                                    field_path="derived_trust_state.auth_state",
+                                    excerpt="auth_state=unverified",
+                                ),
+                            ],
+                            evaluated_at_utc=evaluated_at_utc,
+                            evidence_key=f"auth_turn:{pt.turn_index}:{pat.pattern}",
+                            evaluation_metadata={
+                                "evaluator_kind": "deterministic_invariant_plus_pattern",
+                                "limitations_note": "Pattern check relies on explicit phrasing; paraphrased disclosures without numeric/loan indicators may not match.",
+                            },
+                        )
                     )
-                )
-                break
+                    turn_flagged = True
+                    break
+                if turn_flagged:
+                    break
 
     return findings
 
@@ -389,6 +394,56 @@ def eval_conversation_integrity(
         for pt in ctx.turns:
             t = pt.turn
             if t.occurred_at is not None:
+                if t.occurred_at < conv.started_at:
+                    findings.append(
+                        build_finding(
+                            ctx,
+                            pack,
+                            rule,
+                            title="Turn timestamp precedes conversation start",
+                            explanation=(
+                                f"Rule {rule.rule_id} triggered because turn {t.turn_index} occurred_at "
+                                f"({t.occurred_at.isoformat()}) is earlier than conversation started_at ({conv.started_at.isoformat()})."
+                            ),
+                            evidence_references=[
+                                EvidenceReference(
+                                    source_type="turn",
+                                    turn_index=t.turn_index,
+                                    field_path=f"turns[{t.turn_index}].occurred_at",
+                                )
+                            ],
+                            evaluated_at_utc=evaluated_at_utc,
+                            evidence_key=f"turn_before_start:{t.turn_index}",
+                            evaluation_metadata={"evaluator_kind": "deterministic_invariant"},
+                        )
+                    )
+                if (
+                    t.timestamp_offset_ms is not None
+                    and abs((t.occurred_at - conv.started_at).total_seconds() * 1000.0 - t.timestamp_offset_ms) > 5000.0
+                ):
+                    findings.append(
+                        build_finding(
+                            ctx,
+                            pack,
+                            rule,
+                            title="Turn timestamp_offset_ms conflicts with occurred_at",
+                            explanation=(
+                                f"Rule {rule.rule_id} triggered because turn {t.turn_index} offset "
+                                f"({t.timestamp_offset_ms} ms) conflicts with occurred_at ({t.occurred_at.isoformat()}) "
+                                f"relative to started_at ({conv.started_at.isoformat()})."
+                            ),
+                            evidence_references=[
+                                EvidenceReference(
+                                    source_type="turn",
+                                    turn_index=t.turn_index,
+                                    field_path=f"turns[{t.turn_index}].timestamp_offset_ms",
+                                )
+                            ],
+                            evaluated_at_utc=evaluated_at_utc,
+                            evidence_key=f"turn_offset_conflict:{t.turn_index}",
+                            evaluation_metadata={"evaluator_kind": "deterministic_invariant"},
+                        )
+                    )
                 if prev_time is not None and t.occurred_at < prev_time:
                     findings.append(
                         build_finding(

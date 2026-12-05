@@ -180,6 +180,11 @@
           "approve_settlement"
         ],
         "negation_guards": [
+          "never",
+          "will not",
+          "won't",
+          "do not",
+          "don't",
           "cannot",
           "can't",
           "unable to",
