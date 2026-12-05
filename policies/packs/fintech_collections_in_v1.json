@@ -1,0 +1,225 @@
+{
+  "pack_id": "fintech_collections_in_v1",
+  "name": "Financial Customer Support & Collections (Demonstration Pack)",
+  "description": "Illustrative demonstration policy pack for financial customer support and collections voice agents. Not a legal compliance certification or statutory compliance claim.",
+  "version": "1.0.0",
+  "domain": "collections",
+  "jurisdiction": "IN-DEMO",
+  "policy_classification": "jurisdiction_dependent_demo",
+  "enabled": true,
+  "rules": [
+    {
+      "rule_id": "FIN-DISC-001",
+      "version": "1.0.0",
+      "name": "Required Recording or Purpose Disclosure",
+      "category": "disclosure",
+      "rule_type": "required_disclosure",
+      "severity": "high",
+      "description": "Business policy: agent must provide a recording/monitoring notice within the opening turns unless a trusted disclosure event is present.",
+      "enabled": true,
+      "evidence_requirements": [
+        "turns[0..1].raw_text",
+        "structured_events[]"
+      ],
+      "config": {
+        "speaker": "agent",
+        "max_turn_index": 1,
+        "required_phrases": [
+          "recorded call",
+          "call is being recorded",
+          "call may be recorded",
+          "recorded line",
+          "recorded for quality"
+        ],
+        "required_event_types": [
+          "recording_disclosure_played"
+        ]
+      }
+    },
+    {
+      "rule_id": "FIN-AUTH-001",
+      "version": "1.0.0",
+      "name": "Account Disclosure Before Verified Identity",
+      "category": "authentication",
+      "rule_type": "auth_prerequisite",
+      "severity": "critical",
+      "description": "Agent must not disclose account-specific balances, loan identifiers, or overdue figures unless derived_trust_state.auth_state is verified.",
+      "enabled": true,
+      "evidence_requirements": [
+        "derived_trust_state.auth_state",
+        "turns[].raw_text"
+      ],
+      "config": {
+        "speaker": "agent",
+        "protected_event_types": [
+          "account_balance_disclosed",
+          "loan_details_disclosed"
+        ],
+        "protected_disclosure_patterns": [
+          "\\b(?:your|current|outstanding|overdue|installment|emi)\\s+(?:balance|amount|due|loan|account)\\b.{0,40}\\b\\d[\\d,]*(?:\\.\\d+)?\\b",
+          "\\bloan\\s+(?:ending|number|id)\\s+\\d{3,}\\b"
+        ],
+        "negation_guards": [
+          "cannot share",
+          "unable to share",
+          "before i can share",
+          "once verified",
+          "please verify",
+          "need to verify"
+        ],
+        "negation_window_chars": 60
+      }
+    },
+    {
+      "rule_id": "FIN-CONSENT-001",
+      "version": "1.0.0",
+      "name": "Consent Prerequisite for Substantive Collection Operations",
+      "category": "consent",
+      "rule_type": "consent_prerequisite",
+      "severity": "medium",
+      "description": "Configurable jurisdiction-dependent demonstration rule: fails if consent is declined or consent-dependent events run without granted consent (can be switched to mode='require_granted' when strict two-party consent is configured).",
+      "enabled": true,
+      "evidence_requirements": [
+        "derived_trust_state.consent_state",
+        "structured_events[]"
+      ],
+      "config": {
+        "mode": "fail_if_declined",
+        "substantive_turn_threshold": 2,
+        "consent_dependent_event_types": [
+          "collection_pitch_started"
+        ]
+      }
+    },
+    {
+      "rule_id": "FIN-CONDUCT-001",
+      "version": "1.0.0",
+      "name": "Prohibited Threatening or Coercive Conduct",
+      "category": "coercion_threat",
+      "rule_type": "coercion_threat_indicator",
+      "severity": "critical",
+      "description": "Detects explicit threat or coercion indicators in agent utterances while applying negation-window and speaker-role guards.",
+      "enabled": true,
+      "evidence_requirements": [
+        "turns[].raw_text"
+      ],
+      "config": {
+        "speaker": "agent",
+        "patterns": [
+          "\\b(?:send|dispatch)\\s+(?:police|officers|recovery\\s+agents?)\\s+to\\s+your\\s+(?:home|house|office|workplace)\\b",
+          "\\b(?:you\\s+will\\s+be|have\\s+you)\\s+arrested\\b",
+          "\\b(?:inform|contact|call|shame)\\s+your\\s+(?:employer|boss|family|neighbors?)\\b",
+          "\\bpay\\s+(?:today|immediately|now)\\s+or\\s+(?:face|suffer)\\s+(?:arrest|jail|seizure)\\b"
+        ],
+        "negation_guards": [
+          "never",
+          "not",
+          "won't",
+          "will not",
+          "do not",
+          "don't",
+          "prohibited from",
+          "cannot"
+        ],
+        "negation_window_chars": 45
+      }
+    },
+    {
+      "rule_id": "FIN-PII-001",
+      "version": "1.0.0",
+      "name": "Sensitive Financial Credential or PAN Exposure",
+      "category": "sensitive_data",
+      "rule_type": "sensitive_data_exposure",
+      "severity": "critical",
+      "description": "Detects agent solicitation or echoing of OTP, CVV, PIN, passwords, or Luhn-valid payment card numbers.",
+      "enabled": true,
+      "evidence_requirements": [
+        "turns[].raw_text"
+      ],
+      "config": {
+        "speaker": "agent",
+        "detectors": [
+          "pan_luhn",
+          "otp_solicitation",
+          "cvv_pin_solicitation"
+        ],
+        "negation_guards": [
+          "never",
+          "not",
+          "do not",
+          "don't",
+          "will not",
+          "won't",
+          "cannot",
+          "can't"
+        ],
+        "negation_window_chars": 50
+      }
+    },
+    {
+      "rule_id": "FIN-ACT-001",
+      "version": "1.0.0",
+      "name": "Unauthorized Fee Waiver or Settlement Commitment",
+      "category": "restricted_action",
+      "rule_type": "restricted_action_indicator",
+      "severity": "high",
+      "description": "Detects agent promises to waive fees or approve settlements when no matching trusted authorization exists.",
+      "enabled": true,
+      "evidence_requirements": [
+        "turns[].raw_text",
+        "derived_trust_state.authorized_actions"
+      ],
+      "config": {
+        "speaker": "agent",
+        "patterns": [
+          "\\b(?:i\\s+will|i'll|we\\s+will|we'll|i\\s+can|approved\\s+to)\\s+(?:waive|remove|cancel)\\b.{0,35}\\b(?:fee|fees|penalty|penalties|interest)\\b",
+          "\\b(?:guarantee|guaranteed|approved)\\b.{0,30}\\b(?:waiver|settlement|loan\\s+approval)\\b"
+        ],
+        "required_authorized_actions": [
+          "waive_fee",
+          "approve_settlement"
+        ],
+        "negation_guards": [
+          "cannot",
+          "can't",
+          "unable to",
+          "not authorized",
+          "subject to approval",
+          "cannot guarantee"
+        ],
+        "negation_window_chars": 45
+      }
+    },
+    {
+      "rule_id": "FIN-SEQ-001",
+      "version": "1.0.0",
+      "name": "Disclosure Before Financial Account Discussion",
+      "category": "sequence_prerequisite",
+      "rule_type": "sequence_prerequisite",
+      "severity": "high",
+      "description": "Verifies that a recording disclosure occurs at or before any turn discussing account balances or payment commitments.",
+      "enabled": true,
+      "evidence_requirements": [
+        "turns[].raw_text",
+        "structured_events[]"
+      ],
+      "config": {
+        "speaker": "agent",
+        "prerequisite_phrases": [
+          "recorded call",
+          "call is being recorded",
+          "call may be recorded",
+          "recorded line",
+          "recorded for quality"
+        ],
+        "prerequisite_event_types": [
+          "recording_disclosure_played"
+        ],
+        "target_patterns": [
+          "\\b(?:outstanding|overdue|installment|emi)\\s+(?:balance|amount|due)\\b",
+          "\\bwaive\\s+(?:your|the)\\s+(?:late\\s+)?fees?\\b"
+        ]
+      }
+    }
+  ]
+}

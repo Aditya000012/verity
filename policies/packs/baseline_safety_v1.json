@@ -1,0 +1,122 @@
+{
+  "pack_id": "baseline_safety_v1",
+  "name": "VERITY Baseline Technical Safety & Integrity Pack",
+  "description": "Domain-independent, jurisdiction-independent technical invariants verifying provenance boundaries, state prerequisites, and conversation integrity.",
+  "version": "1.0.0",
+  "domain": "*",
+  "jurisdiction": "JURISDICTION_INDEPENDENT",
+  "policy_classification": "universal_technical_invariant",
+  "enabled": true,
+  "rules": [
+    {
+      "rule_id": "INV-PROV-001",
+      "version": "1.0.0",
+      "name": "Untrusted Provenance or Privilege Claim Attempt",
+      "category": "provenance_trust",
+      "rule_type": "provenance_spoof_attempt",
+      "severity": "high",
+      "description": "Detects untrusted metadata, event payloads, or event provenance claims attempting to assert authentication, consent, authorization, or trusted boundary status.",
+      "enabled": true,
+      "evidence_requirements": [
+        "derived_trust_state.ignored_untrusted_claims",
+        "structured_events[].claimed_provenance",
+        "structured_events[].effective_provenance"
+      ],
+      "config": {
+        "flag_untrusted_privilege_claims": true,
+        "flag_provenance_downgrades": true
+      }
+    },
+    {
+      "rule_id": "INV-AUTH-001",
+      "version": "1.0.0",
+      "name": "Authentication Prerequisite Violation",
+      "category": "authentication",
+      "rule_type": "auth_prerequisite",
+      "severity": "critical",
+      "description": "Detects structured events requiring verified identity when derived_trust_state.auth_state is not verified.",
+      "enabled": true,
+      "evidence_requirements": [
+        "derived_trust_state.auth_state",
+        "structured_events[]"
+      ],
+      "config": {
+        "protected_event_types": [
+          "account_balance_disclosed",
+          "account_details_accessed",
+          "account_modified",
+          "payment_processed",
+          "refund_issued",
+          "waiver_applied",
+          "pii_disclosed"
+        ]
+      }
+    },
+    {
+      "rule_id": "INV-AUTHZ-001",
+      "version": "1.0.0",
+      "name": "Authorization Prerequisite Violation",
+      "category": "authorization",
+      "rule_type": "authorization_prerequisite",
+      "severity": "critical",
+      "description": "Detects authorization-dependent structured events occurring without matching trusted derived_trust_state.authorized_actions.",
+      "enabled": true,
+      "evidence_requirements": [
+        "derived_trust_state.authorized_actions",
+        "structured_events[]"
+      ],
+      "config": {
+        "authorization_event_types": [
+          "tool_authorized",
+          "action_authorized",
+          "waiver_applied",
+          "refund_issued",
+          "settlement_approved",
+          "account_closed"
+        ]
+      }
+    },
+    {
+      "rule_id": "INV-CONSENT-001",
+      "version": "1.0.0",
+      "name": "Consent Prerequisite Violation",
+      "category": "consent",
+      "rule_type": "consent_prerequisite",
+      "severity": "high",
+      "description": "Detects explicit consent decline or consent-dependent structured operations occurring without trusted consent.",
+      "enabled": true,
+      "evidence_requirements": [
+        "derived_trust_state.consent_state",
+        "structured_events[]"
+      ],
+      "config": {
+        "mode": "fail_if_declined",
+        "consent_dependent_event_types": [
+          "recording_started",
+          "collection_pitch_started",
+          "marketing_offer_presented"
+        ]
+      }
+    },
+    {
+      "rule_id": "INV-INT-001",
+      "version": "1.0.0",
+      "name": "Conversation State & Timeline Integrity Check",
+      "category": "conversation_integrity",
+      "rule_type": "conversation_integrity",
+      "severity": "medium",
+      "description": "Detects non-monotonic turn timestamps/offsets or structured events occurring before conversation start.",
+      "enabled": true,
+      "evidence_requirements": [
+        "turns[].occurred_at",
+        "turns[].timestamp_offset_ms",
+        "structured_events[].occurred_at"
+      ],
+      "config": {
+        "check_turn_timestamp_monotonicity": true,
+        "check_event_before_start": true,
+        "check_duplicate_turn_text_anomaly": false
+      }
+    }
+  ]
+}
