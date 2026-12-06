@@ -342,7 +342,7 @@ def test_holdout_v2_and_call_trace_inspector_pages(monkeypatch, tmp_path: Path) 
     # Return cleanly to root landing page from workspace sidebar
     at.button(key="workspace_back_to_landing_btn").click().run()
     assert not at.exception
-    assert any("Audit every autonomous voice interaction" in m.value for m in at.markdown)
+    assert st_has_landing_sections(at)
 
 
 def test_landing_page_and_grouped_navigation_empty_db(monkeypatch, tmp_path: Path) -> None:
@@ -352,6 +352,41 @@ def test_landing_page_and_grouped_navigation_empty_db(monkeypatch, tmp_path: Pat
     at = AppTest.from_file(str(APP_PATH), default_timeout=25).run()
     assert not at.exception
     assert st_has_landing_sections(at)
+
+    # Verify zero academic / challenge phrasing on public landing page
+    full_landing_text = "\n".join(
+        [
+            *(h.body for h in at.get("html")),
+            *(m.value for m in at.markdown),
+            *(c.value for c in at.caption),
+            *(b.label for b in at.button),
+        ]
+    ).lower()
+    for forbidden in ("yubi", "problem 4", "campus challenge", "assignment", "submission"):
+        assert forbidden not in full_landing_text
+
+    # Switch through every Product Showcase surface
+    for tab_name in (
+        "Violation Findings",
+        "Conversation Evidence",
+        "10-Stage Call Trace",
+        "Chain Integrity",
+        "Eval & Benchmarks",
+        "Audit Overview",
+    ):
+        at.segmented_control(key="landing_showcase_tab").set_value(tab_name).run()
+        assert not at.exception
+
+    # Verify Top & Footer Explore Platform CTAs enter workspace cleanly
+    at_top = AppTest.from_file(str(APP_PATH), default_timeout=20).run()
+    at_top.button(key="landing_top_open_btn").click().run()
+    assert not at_top.exception
+    assert any("Overview" in h.value for h in at_top.markdown)
+
+    at_footer = AppTest.from_file(str(APP_PATH), default_timeout=20).run()
+    at_footer.button(key="landing_footer_open_platform_btn").click().run()
+    assert not at_footer.exception
+    assert any("Overview" in h.value for h in at_footer.markdown)
 
     at.button(key="landing_explore_eval_btn").click().run()
     assert not at.exception
@@ -369,9 +404,11 @@ def test_landing_page_and_grouped_navigation_empty_db(monkeypatch, tmp_path: Pat
 
 
 def st_has_landing_sections(at: AppTest) -> bool:
-    md_text = "\n".join(m.value for m in at.markdown)
+    html_text = "\n".join(h.body for h in at.get("html"))
     return (
-        "Why Voice-Agent Auditing Fails Today" in md_text
-        and "How VERITY Processes Every Call" in md_text
-        and "Honest Limitations & Operational Boundaries" in md_text
+        "Trust every conversation." in html_text
+        and "Product Workspace Showcase" in html_text
+        and "Why spot-checks miss multi-turn compliance risk" in html_text
+        and "How every voice event becomes verifiable evidence" in html_text
+        and "Operational Boundaries" in html_text
     )

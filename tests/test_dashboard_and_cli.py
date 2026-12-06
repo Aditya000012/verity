@@ -50,7 +50,8 @@ def test_streamlit_app_renders_and_loads_sample_batch() -> None:
     at = AppTest.from_file(str(APP_PATH), default_timeout=15)
     at.run()
     assert not at.exception
-    assert any("Audit every autonomous voice interaction" in m.value for m in at.markdown)
+    html_text = "\n".join(h.body for h in at.get("html"))
+    assert "Trust every conversation." in html_text
 
     # Enter the operational workspace from the root product landing page
     at.button(key="landing_open_platform_btn").click().run()

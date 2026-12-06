@@ -35,7 +35,7 @@ def main() -> None:
     """Configure root Landing vs. grouped Enterprise Operational Workspace."""
     settings = Settings()
     st.set_page_config(
-        page_title="VERITY — AI Voice Agent Safety & Compliance",
+        page_title="VERITY — Voice Agent Safety, Compliance & Invariant Verification",
         page_icon=str(ASSETS_DIR / "verity_icon.svg"),
         layout="wide",
     )
@@ -48,7 +48,7 @@ def main() -> None:
     if st.session_state["verity_view_mode"] == "landing":
         landing_page = st.Page(
             str(APP_DIR / "app_pages" / "landing.py"),
-            title="VERITY — AI Voice Agent Safety & Invariant Verification",
+            title="VERITY — Voice Agent Safety, Compliance & Invariant Verification",
             icon=":material/verified_user:",
             default=True,
         )
