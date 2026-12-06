@@ -1,9 +1,10 @@
-# VERITY — AI Voice Agent Safety, Compliance & Invariant Verification
+# VERITY — Voice Agent Safety, Compliance & Invariant Verification Platform
 
-**VERITY** is a deterministic, fail-closed voice-agent verification platform designed to continuously audit autonomous voice interactions targeting `100,000` daily calls (`1.1574 calls/sec` sustained average; `11.5741 calls/sec` at `10x` burst) against safety breaches, policy violations, and security/provenance invariants.
+**VERITY** continuously evaluates autonomous voice-agent conversations against safety policies and operational invariants, reconstructs end-to-end call lifecycles, and produces evidence-linked findings inside a tamper-evident audit log. Built on a fail-closed Python/SQLite WAL verification core targeting `100,000` daily calls (`1.1574 calls/sec` average; `11.5741 calls/sec` at `10x` burst), VERITY pairs an independent developer landing showcase with a 12-module operational workbench.
 
-- **Repository:** `https://github.com/Aditya000012/verity`
-- **Deployment Status:** Containerized (`Dockerfile`) and locally verified; **no remote public URL deployed yet** (remote deployment requires authenticated PaaS/cloud authorization).
+- **Live Application:** https://verityvoiceaudit.streamlit.app/
+- **GitHub Repository:** https://github.com/Aditya000012/verity
+- **Container Entrypoint:** [Dockerfile](Dockerfile) (`streamlit_app.py` on port `8501`)
 
 ---
 
@@ -20,14 +21,14 @@ Autonomous voice agents operating across collections, financial servicing, and c
 ## Product Overview & Key Capabilities
 
 VERITY delivers two cohesive surfaces over one deterministic verification core:
-- **Public Product Landing & Grouped Enterprise Workbench (`Streamlit`):** Opens to a clear product introduction and transitions cleanly into a 5-section operational workspace (`Command Center`, `Monitoring`, `Trust & Compliance`, `Evaluation`, `Platform`).
+- **Dual-Mode Product Experience (`Streamlit`):** Opens directly on the VERITY developer product landing page (featuring a live-style workspace preview and a 6-surface interactive showcase) and transitions via **Explore Platform** into a 5-group operational workspace (`Command Center`, `Monitoring`, `Trust & Compliance`, `Evaluation`, `Platform`).
 - **Continuous Ingestion & HTTP Boundary:** Accepts `verity-voice-event/v1.0` canonical and webhook payloads (`POST /v1/events`), persisting durably into SQLite WAL `ingress_queue` before acknowledgment (`202` accepted, `200` idempotent replay, `409` conflict, `429` backpressure).
 - **Quarantined Provenance & Non-Destructive Normalization:** Enforces `UNVERIFIED_CLIENT` isolation on external inputs, keeps `raw_text` verbatim, and maps NFKC/zero-width/homoglyph/spoken-digit projections safely to raw evidence spans.
 - **Deterministic Contextual & Invariant Engine:** Evaluates baseline safety invariants (`INV-PROV-001`, `INV-AUTH-001`, `INV-AUTHZ-001`, `INV-CONSENT-001`, `INV-INT-001`), financial demo rules (`fintech_collections_in_v1`), and multi-turn contextual packs (`enterprise_safety_v1`) with `RuleExecutionError` isolation.
 - **10-Stage Call Traceability & Tamper-Evident Chain:** Tracks every call chronologically across `call_trace_lifecycle` inside an append-only SHA-256 `verity-hash-v1` chain with trigger guards and cross-table commitment verification.
 - **Evaluation, Benchmarks & Reporting:** Bundles SHA-256-verified confusion matrices (strictly separating dev splits from frozen holdouts and ambiguous/inapplicable cells), 100k batch and controlled live burst benchmarks, CLI inspection, and CSV/JSON exports.
 
-*Visual Preview:* Start `streamlit run streamlit_app.py` to launch the interactive Product Landing Page and 12-module Enterprise Workbench directly. (No static screenshots are committed to the repository.)
+*Visual Preview:* Open [verityvoiceaudit.streamlit.app](https://verityvoiceaudit.streamlit.app/) or run `streamlit run streamlit_app.py` locally to explore both the interactive Product Landing Page and the 12-module Enterprise Workbench.
 
 ---
 
@@ -84,11 +85,11 @@ Verity/
 ├── scripts/
 │   ├── run_sample.ps1                # <3m clean venv build, install, sample audit, verify & export
 │   └── build_final_test_corpus.py    # Deterministic procedural final_test generator (seed=20261206)
-├── src/verity/                       # Core Python packages + mirrored _bundled/ wheel assets
+├── src/verity/                       # Core Python packages + dashboard/ + mirrored _bundled/ wheel assets
 ├── streamlit_app.py                  # Root Streamlit Cloud / PaaS / Docker entrypoint
 ├── Dockerfile & .dockerignore        # Python 3.14-slim container build exposing Enterprise Workbench (:8501)
 ├── pyproject.toml & requirements.txt # Packaging metadata and pinned environment dependencies
-├── SUBMISSION.md                     # Candidate 8-section technical summary (<=800 words)
+├── SUBMISSION.md                     # Structured 8-section technical summary (<=800 words)
 └── tests/                            # Full automated regression test suite
 ```
 
@@ -121,8 +122,8 @@ source .venv/bin/activate
 pip install -e ".[all]"
 ```
 
-### Mandatory <3-Minute Clean-Environment Sample Execution
-Verified end-to-end in an isolated Python 3.14 temporary virtual environment in **`61.55s` script run (`63.60s` wall-clock)**:
+### Clean-Environment Sample Execution (<3 Minutes)
+Verified end-to-end in an isolated Python 3.14 temporary virtual environment (`39.29s` latest run; `61.55s` initial cold run):
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run_sample.ps1
 ```
@@ -135,8 +136,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run_sample.ps1
 ```powershell
 streamlit run streamlit_app.py
 ```
-1. Opens the **Public Product Landing Page** explaining problem, pipeline, architecture, verified benchmarks, and limitations.
-2. Click **"Open VERITY Platform"** to enter the grouped workspace (`Command Center`, `Monitoring`, `Trust & Compliance`, `Evaluation`, `Platform`), load sample or custom JSONL batches, inspect quarantined records, verify hash chains, inspect 10-stage `call_trace_lifecycle`, test adapter payloads locally, or inspect evaluation matrices.
+1. Opens the **VERITY Public Product Landing Page** featuring a workspace snapshot preview, an interactive 6-view Product Showcase, threat-model contrast, 4-phase verification flow, capabilities matrix, controlled benchmark telemetry, and operational boundaries.
+2. Click **"Explore Platform"** (or open `?view=workspace`) to enter the grouped operational workspace (`Command Center`, `Monitoring`, `Trust & Compliance`, `Evaluation`, `Platform`), load sample or custom JSONL batches, inspect quarantined records, verify SHA-256 hash chains, inspect 10-stage `call_trace_lifecycle` entries, test adapter payloads locally, or inspect evaluation matrices.
 
 ### CLI Examples
 ```powershell
@@ -245,4 +246,4 @@ git diff --check
 1. **No Live CPaaS / mTLS / KMS Integration:** Webhook adapters and HTTP server run locally/simulated; external uploads stay isolated as `UNVERIFIED_CLIENT`. Production trusted telemetry requires implementing an mTLS/HMAC/KMS-backed `TrustedEventIngestionInterface`.
 2. **Single-Node SQLite WAL Serialization & Local Tamper-Evidence:** `BEGIN IMMEDIATE` serializes writers on one host, and ~`3.6 GB/day` raw footprint at `1M calls/day` requires PostgreSQL + Kafka/SQS + incremental segment verification + remote WORM/KMS hash anchoring.
 3. **Deterministic Pattern Limits:** Regex/phrase guards trade zero hallucination and explainability for bounded recall on novel implicit coercion metaphors (`1` missed in frozen `holdout-second-v2`), motivating an isolated, human-calibrated semantic classifier layer in future releases.
-4. **No Open-Source License Published:** Repository is provided without a separate `LICENSE` file for challenge evaluation.
+4. **No Open-Source License Published:** Repository is provided without a separate `LICENSE` file.
