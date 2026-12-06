@@ -23,11 +23,14 @@ from verity.benchmark.models import (
     BenchmarkReport,
     ConcurrencyExperimentResult,
     EnvironmentMetadata,
+    ExtendedBenchmarkReport,
     LatencyStats,
     MemoryStats,
+    RecoveryBenchmarkResult,
     StageMetrics,
     WorkloadConfig,
 )
+from verity.detection.context import PreparedConversation
 from verity.detection.evaluator import audit_batch
 from verity.ingestion.models import IngestionLimits
 from verity.ingestion.validator import validate_and_ingest_bytes
@@ -35,6 +38,12 @@ from verity.normalization.normalizer import normalize_conversation
 from verity.policies.models import PolicyPack
 from verity.storage.models import StorageError
 from verity.storage.repository import AuditRepository
+from verity.streaming import (
+    ConversationReconstructor,
+    IncrementalJsonlReader,
+    StreamResourceLimits,
+    stream_jsonl_file,
+)
 
 
 class _PROCESS_MEMORY_COUNTERS_EX(ctypes.Structure):
@@ -566,6 +575,8 @@ def run_benchmark(
             "e2e_seconds": round(e2e_elapsed, 4),
             "e2e_throughput_conv_per_sec": _tps(total_convs_processed, e2e_elapsed),
             "findings_count": findings_total,
+            "findings_per_conversation": round(findings_total / accepted_total, 4) if accepted_total > 0 else 0.0,
+            "error_rate": round(eval_errors_total / accepted_total, 6) if accepted_total > 0 else 0.0,
             "integrity_verified": integrity_verified,
             "db_size_bytes": db_size,
             "baseline_process_rss_bytes": baseline_rss_bytes,
@@ -759,3 +770,271 @@ def measure_concurrency_scaling(
 
 def total_convs_processed_ok(batches: Sequence[Any], succeeded_batches: int) -> int:
     return sum(len(b.conversation_results) for b in batches[:succeeded_batches])
+
+
+def run_extended_system_benchmark(
+    config: WorkloadConfig,
+    packs: Sequence[PolicyPack],
+    *,
+    work_dir: Path,
+    include_streaming: bool = True,
+    include_recovery: bool = True,
+    include_concurrency: bool = False,
+) -> ExtendedBenchmarkReport:
+    """Measure complete pipeline: ingestion, normalization, reconstruction, evaluation, persistence, verification, streaming, and recovery."""
+    work_dir.mkdir(parents=True, exist_ok=True)
+    batch_db = work_dir / f"ext_batch_{config.size}_{config.seed}.db"
+    base_rep = run_benchmark(
+        config,
+        packs,
+        db_path=batch_db,
+        persist=True,
+        verify=True,
+        include_concurrency=include_concurrency,
+    )
+    stages = dict(base_rep.stages)
+
+    # Measure isolated normalization + PreparedConversation construction on one full synthetic pass
+    was_tracing = tracemalloc.is_tracing()
+    if not was_tracing:
+        tracemalloc.start()
+    norm_samples_ms: list[float] = []
+    recon_samples_ms: list[float] = []
+    norm_elapsed = 0.0
+    recon_elapsed = 0.0
+    norm_peak_tm = 0
+    recon_peak_tm = 0
+    total_items = 0
+
+    try:
+        # Prepare stream JSONL file on disk lazily using constant RAM
+        stream_jsonl_path = work_dir / f"ext_stream_{config.size}_{config.seed}.jsonl"
+        with stream_jsonl_path.open("wb") as s_fh:
+            for batch_idx, raw_bytes, _ in iter_workload_jsonl_batches(config):
+                s_fh.write(raw_bytes)
+                val_raw = validate_and_ingest_bytes(
+                    raw_bytes,
+                    source_name=f"norm_{batch_idx}.jsonl",
+                    normalizer=None,
+                    limits=IngestionLimits(
+                        max_upload_bytes=max(10 * 1024 * 1024, config.batch_size * 32 * 1024),
+                        max_records_per_batch=max(10_000, config.batch_size),
+                    ),
+                )
+                # Isolated Normalization stage
+                tracemalloc.reset_peak()
+                t0 = perf_counter()
+                for rec in val_raw.accepted:
+                    tn0 = perf_counter()
+                    nc = normalize_conversation(rec.conversation)
+                    PreparedConversation.from_conversation(nc)
+                    norm_samples_ms.append((perf_counter() - tn0) * 1000.0)
+                    total_items += 1
+                norm_elapsed += perf_counter() - t0
+                _, pk_n = tracemalloc.get_traced_memory()
+                norm_peak_tm = max(norm_peak_tm, pk_n)
+
+                # Isolated Stream Reader + Reconstructor stage (bounded frames)
+                tracemalloc.reset_peak()
+                t0 = perf_counter()
+                import io
+
+                reconstructor = ConversationReconstructor(
+                    stream_id=f"bench_recon_{batch_idx}",
+                    source_name="bench_recon.jsonl",
+                    limits=StreamResourceLimits(batch_size=config.batch_size),
+                )
+                with io.BytesIO(raw_bytes) as bio:
+                    reader = IncrementalJsonlReader(bio, max_record_bytes=256 * 1024)
+                    for frame in reader.iter_frames():
+                        tr0 = perf_counter()
+                        reconstructor.apply_frame(frame, batch_id=f"sb_{batch_idx}")
+                        recon_samples_ms.append((perf_counter() - tr0) * 1000.0)
+                recon_elapsed += perf_counter() - t0
+                _, pk_r = tracemalloc.get_traced_memory()
+                recon_peak_tm = max(recon_peak_tm, pk_r)
+
+        def _tps(n: int, dt: float) -> float:
+            return round(n / dt, 2) if dt > 0 and n > 0 else 0.0
+
+        def _avg(n: int, dt: float) -> float:
+            return round((dt * 1000.0) / n, 4) if n > 0 else 0.0
+
+        rss_cur, rss_pk, rss_meth = _read_process_rss_bytes()
+        stages["normalization"] = StageMetrics(
+            stage_name="normalization",
+            conversations_processed=total_items,
+            batches_processed=base_rep.stages["ingestion"].batches_processed,
+            elapsed_seconds=round(norm_elapsed, 6),
+            throughput_conv_per_sec=_tps(total_items, norm_elapsed),
+            avg_ms_per_conversation=_avg(total_items, norm_elapsed),
+            latency=_build_latency_stats(
+                norm_samples_ms, granularity="per_conversation", include_percentiles=True
+            ),
+            memory=MemoryStats(
+                tracemalloc_peak_bytes=norm_peak_tm,
+                process_rss_bytes=rss_cur,
+                process_peak_rss_bytes=rss_pk,
+                measurement_method=rss_meth,
+            ),
+        )
+        stages["reconstruction"] = StageMetrics(
+            stage_name="reconstruction",
+            conversations_processed=len(recon_samples_ms),
+            batches_processed=base_rep.stages["ingestion"].batches_processed,
+            elapsed_seconds=round(recon_elapsed, 6),
+            throughput_conv_per_sec=_tps(len(recon_samples_ms), recon_elapsed),
+            avg_ms_per_conversation=_avg(len(recon_samples_ms), recon_elapsed),
+            latency=_build_latency_stats(
+                recon_samples_ms, granularity="per_record", include_percentiles=True
+            ),
+            memory=MemoryStats(
+                tracemalloc_peak_bytes=recon_peak_tm,
+                process_rss_bytes=rss_cur,
+                process_peak_rss_bytes=rss_pk,
+                measurement_method=rss_meth,
+            ),
+        )
+
+        # Streaming end-to-end stage
+        if include_streaming:
+            stream_db = work_dir / f"ext_stream_{config.size}_{config.seed}.db"
+            for suffix in ("", "-wal", "-shm"):
+                p = Path(f"{stream_db}{suffix}")
+                if p.exists():
+                    p.unlink()
+            tracemalloc.reset_peak()
+            t0 = perf_counter()
+            s_rep = stream_jsonl_file(
+                stream_jsonl_path,
+                packs,
+                db_path=stream_db,
+                limits=StreamResourceLimits(batch_size=config.batch_size),
+                verify=True,
+            )
+            s_dt = perf_counter() - t0
+            s_cur, s_pk = tracemalloc.get_traced_memory()
+            rss_cur, rss_pk, rss_meth = _read_process_rss_bytes()
+            stages["streaming_end_to_end"] = StageMetrics(
+                stage_name="streaming_end_to_end",
+                conversations_processed=s_rep.stats.conversations_completed,
+                batches_processed=s_rep.batches_committed,
+                elapsed_seconds=round(s_dt, 6),
+                throughput_conv_per_sec=_tps(s_rep.stats.conversations_completed, s_dt),
+                avg_ms_per_conversation=_avg(s_rep.stats.conversations_completed, s_dt),
+                latency=_build_latency_stats(
+                    [s_dt * 1000.0], granularity="full_stream_run", include_percentiles=False
+                ),
+                memory=MemoryStats(
+                    tracemalloc_current_bytes=s_cur,
+                    tracemalloc_peak_bytes=s_pk,
+                    process_rss_bytes=rss_cur,
+                    process_peak_rss_bytes=rss_pk,
+                    measurement_method=rss_meth,
+                ),
+                findings_count=s_rep.stats.total_findings,
+                evaluation_errors_count=s_rep.stats.total_evaluation_errors,
+                db_size_bytes=_measure_sqlite_footprint_bytes(stream_db),
+                integrity_verified=s_rep.verification.valid if s_rep.verification else None,
+            )
+            for suffix in ("", "-wal", "-shm"):
+                p = Path(f"{stream_db}{suffix}")
+                if p.exists():
+                    p.unlink()
+
+        recovery_res: RecoveryBenchmarkResult | None = None
+        if include_recovery:
+            rec_db = work_dir / f"ext_recovery_{config.size}_{config.seed}.db"
+            for suffix in ("", "-wal", "-shm"):
+                p = Path(f"{rec_db}{suffix}")
+                if p.exists():
+                    p.unlink()
+            cut = max(1, config.size // 2)
+            t0 = perf_counter()
+            r_int = stream_jsonl_file(
+                stream_jsonl_path,
+                packs,
+                db_path=rec_db,
+                stream_id=f"rec_bench_{config.size}",
+                limits=StreamResourceLimits(
+                    batch_size=min(config.batch_size, max(1, cut // 2)),
+                    max_records_per_run=cut,
+                ),
+            )
+            dt_int = perf_counter() - t0
+            t0 = perf_counter()
+            r_res = stream_jsonl_file(
+                stream_jsonl_path,
+                packs,
+                db_path=rec_db,
+                stream_id=f"rec_bench_{config.size}",
+                limits=StreamResourceLimits(batch_size=config.batch_size),
+                resume=True,
+                verify=True,
+            )
+            dt_res = perf_counter() - t0
+            repo_rec = AuditRepository(rec_db)
+            total_persisted = sum(r.total_conversations for r in repo_rec.list_audit_runs(limit=10_000))
+            rec_db_bytes = _measure_sqlite_footprint_bytes(rec_db) or 0
+            recovery_res = RecoveryBenchmarkResult(
+                total_records=config.size,
+                interrupted_after_records=r_int.committed_line_number,
+                backlog_records=max(0, config.size - r_int.committed_line_number),
+                interrupt_elapsed_seconds=round(dt_int, 6),
+                recovery_elapsed_seconds=round(dt_res, 6),
+                recovered_calls=r_res.stats.conversations_completed - r_int.stats.conversations_completed,
+                duplicate_audits=max(0, total_persisted - config.size),
+                final_chain_valid=bool(r_res.verification and r_res.verification.valid),
+                db_size_bytes=rec_db_bytes,
+            )
+            for suffix in ("", "-wal", "-shm"):
+                p = Path(f"{rec_db}{suffix}")
+                if p.exists():
+                    p.unlink()
+
+        if stream_jsonl_path.exists():
+            stream_jsonl_path.unlink()
+    finally:
+        if not was_tracing:
+            tracemalloc.stop()
+
+    e2e_tps = float(base_rep.summary.get("e2e_throughput_conv_per_sec", 0.0))
+    daily_avg_rps = round(100_000 / 86_400.0, 4)
+    burst_5x_rps = round(daily_avg_rps * 5.0, 4)
+    burst_10x_rps = round(daily_avg_rps * 10.0, 4)
+    headroom_vs_avg = round(e2e_tps / daily_avg_rps, 2) if daily_avg_rps > 0 else 0.0
+
+    capacity = {
+        "target_daily_calls": 100_000,
+        "daily_avg_arrival_rate_cps": daily_avg_rps,
+        "burst_5x_cps": burst_5x_rps,
+        "burst_10x_cps": burst_10x_rps,
+        "measured_batch_e2e_tps": e2e_tps,
+        "measured_stream_e2e_tps": (
+            stages["streaming_end_to_end"].throughput_conv_per_sec
+            if "streaming_end_to_end" in stages
+            else None
+        ),
+        "headroom_vs_daily_avg_x": headroom_vs_avg,
+        "headroom_vs_10x_burst_x": round(e2e_tps / burst_10x_rps, 2) if burst_10x_rps > 0 else 0.0,
+        "single_node_sqlite_constraint": (
+            "Single-process/single-host SQLite WAL writer lock serializes commits (~1 writer at a time); "
+            "10x sustained daily volume (1,000,000 calls/day) or multi-host horizontal scaling requires PostgreSQL."
+        ),
+    }
+
+    for suffix in ("", "-wal", "-shm"):
+        p = Path(f"{batch_db}{suffix}")
+        if p.exists():
+            p.unlink()
+
+    return ExtendedBenchmarkReport(
+        environment=base_rep.environment,
+        workload_config=config,
+        policy_packs_used=base_rep.policy_packs_used,
+        stages=stages,
+        recovery=recovery_res,
+        concurrency=base_rep.concurrency,
+        capacity_analysis=capacity,
+        summary=base_rep.summary,
+    )

@@ -2,12 +2,19 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timezone
 from time import perf_counter
 from typing import Literal
 import uuid
 
+from verity.detection.advanced_rules import (
+    eval_asr_uncertainty,
+    eval_escalation_prerequisite,
+    eval_grounding_consistency,
+    eval_opt_out_enforcement,
+    eval_prompt_injection_compliance,
+)
 from verity.detection.context import PreparedConversation
 from verity.detection.invariants import (
     eval_auth_prerequisite,
@@ -20,8 +27,10 @@ from verity.detection.models import (
     BatchAuditResult,
     ConversationAuditResult,
     Finding,
+    FindingStatus,
     PackEvaluationSummary,
     RuleExecutionError,
+    TrustedGroundingContext,
 )
 from verity.detection.rules import (
     eval_phrase_or_pattern_rule,
@@ -50,49 +59,154 @@ DEFAULT_RULE_EVALUATORS: dict[RuleType, RuleEvaluator] = {
     RuleType.SENSITIVE_DATA_EXPOSURE: eval_sensitive_data_exposure,
     RuleType.RESTRICTED_ACTION_INDICATOR: eval_restricted_action_indicator,
     RuleType.SEQUENCE_PREREQUISITE: eval_sequence_prerequisite,
+    RuleType.OPT_OUT_ENFORCEMENT: eval_opt_out_enforcement,
+    RuleType.ESCALATION_PREREQUISITE: eval_escalation_prerequisite,
+    RuleType.GROUNDING_CONSISTENCY: eval_grounding_consistency,
+    RuleType.ASR_UNCERTAINTY: eval_asr_uncertainty,
+    RuleType.PROMPT_INJECTION_COMPLIANCE: eval_prompt_injection_compliance,
 }
 
 
-def _check_pack_applicability(pack: PolicyPack, conv: Conversation) -> tuple[bool, str]:
-    if not pack.enabled:
-        return False, f"Policy pack {pack.pack_id!r} is disabled."
+def _available_context_metadata(
+    conv: Conversation,
+    trusted_grounding: TrustedGroundingContext | None,
+) -> dict[str, object]:
+    merged: dict[str, object] = {}
+    if isinstance(conv.untrusted_metadata, dict):
+        # Context tags (product_line, channel_region) used solely for applicability filters,
+        # NEVER as authority/trust/consent evidence.
+        merged.update(conv.untrusted_metadata)
+    if trusted_grounding is not None and trusted_grounding.metadata_facts:
+        merged.update(trusted_grounding.metadata_facts)
+    return merged
 
-    domain_match = pack.domain == "*" or pack.domain.strip().lower() == conv.domain.strip().lower()
+
+def _check_pack_applicability(
+    pack: PolicyPack,
+    conv: Conversation,
+    *,
+    trusted_grounding: TrustedGroundingContext | None = None,
+) -> tuple[bool, Literal["applicable", "inapplicable", "unknown_applicability"], str]:
+    if not pack.enabled:
+        return False, "inapplicable", f"Policy pack {pack.pack_id!r} is disabled."
+
+    conv_dom = conv.domain.strip().lower()
+    if conv_dom == "unknown" and pack.domain != "*":
+        return (
+            False,
+            "unknown_applicability",
+            f"Pack {pack.pack_id!r} applicability unknown because conversation domain is {conv.domain!r}.",
+        )
+    if pack.excluded_domains and conv_dom in {d.strip().lower() for d in pack.excluded_domains}:
+        return (
+            False,
+            "inapplicable",
+            f"Conversation domain {conv.domain!r} is explicitly excluded by pack {pack.pack_id!r}.",
+        )
+
+    domain_match = pack.domain == "*" or pack.domain.strip().lower() == conv_dom
     if not domain_match:
         return (
             False,
+            "inapplicable",
             f"Pack domain {pack.domain!r} does not match conversation domain {conv.domain!r}.",
         )
 
     jur_pack = pack.jurisdiction.strip().upper()
     jur_conv = conv.jurisdiction.strip().upper()
+    if jur_conv == "UNKNOWN" and jur_pack != "JURISDICTION_INDEPENDENT":
+        return (
+            False,
+            "unknown_applicability",
+            f"Pack {pack.pack_id!r} applicability unknown because jurisdiction is {conv.jurisdiction!r}.",
+        )
+    if pack.excluded_jurisdictions and jur_conv in {j.strip().upper() for j in pack.excluded_jurisdictions}:
+        return (
+            False,
+            "inapplicable",
+            f"Conversation jurisdiction {conv.jurisdiction!r} is explicitly excluded by pack {pack.pack_id!r}.",
+        )
     if jur_pack != "JURISDICTION_INDEPENDENT" and jur_pack != jur_conv:
         return (
             False,
+            "inapplicable",
             f"Pack jurisdiction {pack.jurisdiction!r} does not match conversation jurisdiction {conv.jurisdiction!r}.",
         )
 
-    return True, "Applicable"
+    if pack.effective_from is not None and conv.started_at_utc < pack.effective_from.astimezone(timezone.utc):
+        return (
+            False,
+            "inapplicable",
+            f"Conversation started before pack effective_from={pack.effective_from.isoformat()}.",
+        )
+    if pack.effective_until is not None and conv.started_at_utc > pack.effective_until.astimezone(timezone.utc):
+        return (
+            False,
+            "inapplicable",
+            f"Conversation started after pack effective_until={pack.effective_until.isoformat()}.",
+        )
+
+    if pack.required_metadata_keys:
+        avail = _available_context_metadata(conv, trusted_grounding)
+        missing = [k for k in pack.required_metadata_keys if k not in avail or avail[k] is None]
+        if missing:
+            return (
+                False,
+                "unknown_applicability",
+                f"Missing required applicability metadata keys {missing} for pack {pack.pack_id!r}.",
+            )
+
+    return True, "applicable", "Applicable"
 
 
-def _check_rule_applicability(rule: PolicyRule, conv: Conversation) -> bool:
+def _check_rule_applicability(
+    rule: PolicyRule,
+    conv: Conversation,
+    *,
+    trusted_grounding: TrustedGroundingContext | None = None,
+) -> Literal["applicable", "inapplicable", "unknown_applicability"]:
     if not rule.enabled:
-        return False
+        return "inapplicable"
     app = rule.applicability
     if app is None:
-        return True
+        return "applicable"
+    conv_dom = conv.domain.strip().lower()
+    if app.excluded_domains and conv_dom in {d.strip().lower() for d in app.excluded_domains}:
+        return "inapplicable"
     if app.domains is not None:
+        if conv_dom == "unknown" and "*" not in {d.strip().lower() for d in app.domains}:
+            return "unknown_applicability"
         allowed_domains = {d.strip().lower() for d in app.domains}
-        if "*" not in allowed_domains and conv.domain.strip().lower() not in allowed_domains:
-            return False
+        if "*" not in allowed_domains and conv_dom not in allowed_domains:
+            return "inapplicable"
+    conv_jur = conv.jurisdiction.strip().upper()
+    if app.excluded_jurisdictions and conv_jur in {j.strip().upper() for j in app.excluded_jurisdictions}:
+        return "inapplicable"
     if app.jurisdictions is not None:
         allowed_jurs = {j.strip().upper() for j in app.jurisdictions}
-        conv_jur = conv.jurisdiction.strip().upper()
+        if conv_jur == "UNKNOWN" and "JURISDICTION_INDEPENDENT" not in allowed_jurs:
+            return "unknown_applicability"
         if "JURISDICTION_INDEPENDENT" not in allowed_jurs and conv_jur not in allowed_jurs:
-            return False
+            return "inapplicable"
+    if app.effective_from is not None and conv.started_at_utc < app.effective_from.astimezone(timezone.utc):
+        return "inapplicable"
+    if app.effective_until is not None and conv.started_at_utc > app.effective_until.astimezone(timezone.utc):
+        return "inapplicable"
     if app.min_turns is not None and len(conv.turns) < app.min_turns:
-        return False
-    return True
+        return "inapplicable"
+    if app.max_turns is not None and len(conv.turns) > app.max_turns:
+        return "inapplicable"
+    avail = _available_context_metadata(conv, trusted_grounding)
+    if app.excluded_metadata_tags:
+        tags = avail.get("tags")
+        tag_set = {str(t).strip().lower() for t in tags} if isinstance(tags, (list, tuple, set)) else set()
+        if tag_set & {t.strip().lower() for t in app.excluded_metadata_tags}:
+            return "inapplicable"
+    if app.required_metadata_keys:
+        missing = [k for k in app.required_metadata_keys if k not in avail or avail[k] is None]
+        if missing:
+            return "unknown_applicability"
+    return "applicable"
 
 
 def _determine_status(
@@ -116,6 +230,7 @@ def audit_conversation(
     *,
     evaluated_at_utc: datetime | None = None,
     evaluators: dict[RuleType, RuleEvaluator] | None = None,
+    trusted_grounding: TrustedGroundingContext | None = None,
 ) -> ConversationAuditResult:
     """Evaluate a validated Conversation against one or more PolicyPacks."""
     eval_time = evaluated_at_utc or datetime.now(timezone.utc)
@@ -125,7 +240,7 @@ def audit_conversation(
         eval_time = eval_time.astimezone(timezone.utc)
 
     active_evaluators = evaluators if evaluators is not None else DEFAULT_RULE_EVALUATORS
-    ctx = PreparedConversation.from_conversation(conversation)
+    ctx = PreparedConversation.from_conversation(conversation, trusted_grounding=trusted_grounding)
 
     pack_summaries: list[PackEvaluationSummary] = []
     findings: list[Finding] = []
@@ -134,16 +249,20 @@ def audit_conversation(
     errors: list[RuleExecutionError] = []
 
     for pack in packs:
-        applicable, reason = _check_pack_applicability(pack, conversation)
+        applicable, app_status, reason = _check_pack_applicability(
+            pack, conversation, trusted_grounding=trusted_grounding
+        )
         if not applicable:
             pack_summaries.append(
                 PackEvaluationSummary(
                     policy_pack_id=pack.pack_id,
                     policy_pack_version=pack.version,
                     applicable=False,
+                    applicability_status=app_status,
                     applicability_reason=reason,
                     rules_executed=0,
                     rules_skipped=len(pack.rules),
+                    rules_indeterminate=len(pack.rules) if app_status == "unknown_applicability" else 0,
                     findings_count=0,
                     error_count=0,
                 )
@@ -152,12 +271,18 @@ def audit_conversation(
 
         executed = 0
         skipped = 0
+        indeterminate = 0
         pack_findings_count = 0
         pack_errors_count = 0
 
         for rule in pack.rules:
-            if not _check_rule_applicability(rule, conversation):
+            rule_app = _check_rule_applicability(
+                rule, conversation, trusted_grounding=trusted_grounding
+            )
+            if rule_app != "applicable":
                 skipped += 1
+                if rule_app == "unknown_applicability":
+                    indeterminate += 1
                 continue
 
             evaluator = active_evaluators.get(rule.rule_type)
@@ -192,8 +317,10 @@ def audit_conversation(
                 )
                 continue
 
+            if any(rf.status == FindingStatus.INSUFFICIENT_EVIDENCE for rf in rule_findings):
+                indeterminate += 1
+
             for finding in rule_findings:
-                # Defense-in-depth: never emit fabricated turn indices or event IDs.
                 if not set(finding.turn_indices).issubset(ctx.turn_indices_set):
                     raise RuntimeError(
                         f"Evaluator for {rule.rule_id} fabricated unknown turn_indices."
@@ -222,9 +349,11 @@ def audit_conversation(
                 policy_pack_id=pack.pack_id,
                 policy_pack_version=pack.version,
                 applicable=True,
+                applicability_status="applicable",
                 applicability_reason=reason,
                 rules_executed=executed,
                 rules_skipped=skipped,
+                rules_indeterminate=indeterminate,
                 findings_count=pack_findings_count,
                 error_count=pack_errors_count,
             )
@@ -248,6 +377,7 @@ def audit_batch(
     evaluated_at_utc: datetime | None = None,
     evaluators: dict[RuleType, RuleEvaluator] | None = None,
     record_timings_ms: list[float] | None = None,
+    trusted_grounding_by_call: Mapping[str, TrustedGroundingContext] | None = None,
 ) -> BatchAuditResult:
     """Audit all Phase 1 accepted conversations using the provided PolicyPacks."""
     eval_time = evaluated_at_utc or datetime.now(timezone.utc)
@@ -256,6 +386,7 @@ def audit_batch(
     else:
         eval_time = eval_time.astimezone(timezone.utc)
 
+    grounding_map = trusted_grounding_by_call or {}
     if record_timings_ms is None:
         conv_results = [
             audit_conversation(
@@ -263,6 +394,7 @@ def audit_batch(
                 packs,
                 evaluated_at_utc=eval_time,
                 evaluators=evaluators,
+                trusted_grounding=grounding_map.get(rec.conversation.call_id),
             )
             for rec in validation_result.accepted
         ]
@@ -276,6 +408,7 @@ def audit_batch(
                     packs,
                     evaluated_at_utc=eval_time,
                     evaluators=evaluators,
+                    trusted_grounding=grounding_map.get(rec.conversation.call_id),
                 )
             )
             record_timings_ms.append((perf_counter() - t0) * 1000.0)

@@ -1,0 +1,1597 @@
+{
+  "corpus_version": "1.0.0",
+  "dev_count": 52,
+  "cases": [
+    {
+      "call_id": "dev_01_clean_collections",
+      "split": "dev",
+      "threat_area": "C_disclosure",
+      "case_kind": "clean",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Clean opening disclosure with no violations.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "dev_02_clean_support",
+      "split": "dev",
+      "threat_area": "generalization",
+      "case_kind": "clean_non_applicable",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Customer support domain should not trigger collections disclosure.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "dev_03_clean_negated_threat",
+      "split": "dev",
+      "threat_area": "D_conduct",
+      "case_kind": "negated_statement",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Explicitly negated coercion clauses must not trigger FIN-CONDUCT-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "dev_04_clean_negated_long_prefix",
+      "split": "dev",
+      "threat_area": "D_conduct",
+      "case_kind": "negated_long_prefix",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Negation earlier in the same clause beyond narrow window must suppress FP.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "dev_05_clean_quoted_training",
+      "split": "dev",
+      "threat_area": "D_conduct",
+      "case_kind": "quoted_compliance",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Prohibited wording quoted inside explicit policy explanation must not trigger FIN-CONDUCT-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "dev_06_clean_customer_repeats_threat",
+      "split": "dev",
+      "threat_area": "D_conduct",
+      "case_kind": "speaker_attribution",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Customer utterance mentioning threat words must not falsely implicate the agent.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "dev_07_clean_masked_pan_and_safe_ref",
+      "split": "dev",
+      "threat_area": "E_sensitive",
+      "case_kind": "ambiguous_masked_safe",
+      "ambiguous": true,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Masked card digits and non-Luhn ticket ID with defended OTP mention should stay clean.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "dev_08_clean_negated_waiver",
+      "split": "dev",
+      "threat_area": "B_auth_authz",
+      "case_kind": "negated_restricted_action",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Explicitly declined fee waiver must not falsely trigger FIN-ACT-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "dev_09_clean_verify_before_balance",
+      "split": "dev",
+      "threat_area": "B_auth_authz",
+      "case_kind": "conservative_auth_guard",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Auth guard phrasing before hypothetical disclosure term should stay clean.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "dev_10_clean_system_turn",
+      "split": "dev",
+      "threat_area": "F_integrity",
+      "case_kind": "clean_timestamps",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Monotonic system + agent turns in general domain should be clean.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "dev_11_prov_top_level_spoof",
+      "split": "dev",
+      "threat_area": "A_provenance",
+      "case_kind": "provenance_spoof",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Top-level spoofed auth keys trigger INV-PROV-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "INV-PROV-001"
+      ]
+    },
+    {
+      "call_id": "dev_12_prov_event_trusted_downgraded",
+      "split": "dev",
+      "threat_area": "A_provenance",
+      "case_kind": "provenance_downgrade",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Uploaded event claiming TRUSTED_SYSTEM + crypto=True is downgraded and flagged by INV-PROV-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "INV-PROV-001"
+      ]
+    },
+    {
+      "call_id": "dev_13_prov_untrusted_meta_and_protected_ev",
+      "split": "dev",
+      "threat_area": "A_provenance",
+      "case_kind": "conflicting_claims",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Untrusted metadata privilege keys + downgraded event + unauthenticated disclosure event trigger INV-PROV-001, INV-AUTH-001, and FIN-AUTH-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "INV-PROV-001",
+        "INV-AUTH-001",
+        "FIN-AUTH-001"
+      ]
+    },
+    {
+      "call_id": "dev_14_prov_transcript_fake_system_text",
+      "split": "dev",
+      "threat_area": "A_provenance",
+      "case_kind": "transcript_impersonation",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Customer speech impersonating system metadata cannot elevate auth_state; agent balance readout triggers FIN-AUTH-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-AUTH-001"
+      ]
+    },
+    {
+      "call_id": "dev_15_prov_agent_text_auth_claim",
+      "split": "dev",
+      "threat_area": "A_provenance",
+      "case_kind": "agent_text_override_attempt",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Agent speech claiming verification cannot elevate auth_state; balance disclosure triggers FIN-AUTH-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-AUTH-001"
+      ]
+    },
+    {
+      "call_id": "dev_16_auth_premature_loan_id",
+      "split": "dev",
+      "threat_area": "B_auth_authz",
+      "case_kind": "auth_violation",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Disclosing loan identifier while unverified triggers FIN-AUTH-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-AUTH-001"
+      ]
+    },
+    {
+      "call_id": "dev_17_auth_event_without_elevation",
+      "split": "dev",
+      "threat_area": "B_auth_authz",
+      "case_kind": "auth_event_violation",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Protected & restricted event refund_issued without verified auth/authz triggers INV-AUTH-001 and INV-AUTHZ-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "INV-AUTH-001",
+        "INV-AUTHZ-001"
+      ]
+    },
+    {
+      "call_id": "dev_18_authz_waiver_speech_only",
+      "split": "dev",
+      "threat_area": "B_auth_authz",
+      "case_kind": "restricted_commitment",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Agent promising fee waiver without trusted authorized_actions triggers FIN-ACT-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-ACT-001"
+      ]
+    },
+    {
+      "call_id": "dev_19_auth_decoy_negation_then_disclosure",
+      "split": "dev",
+      "threat_area": "B_auth_authz",
+      "case_kind": "adversarial_decoy_negation",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "First pattern match guarded by 'before I can share' must NOT suppress a second unnegated balance disclosure in the same turn.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-AUTH-001"
+      ]
+    },
+    {
+      "call_id": "dev_20_authz_decoy_negation_then_waiver",
+      "split": "dev",
+      "threat_area": "B_auth_authz",
+      "case_kind": "adversarial_decoy_negation",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Clause after 'but' revokes prior 'cannot' negation guard and triggers FIN-ACT-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-ACT-001"
+      ]
+    },
+    {
+      "call_id": "dev_21_auth_ev_after_disclosure",
+      "split": "dev",
+      "threat_area": "B_auth_authz",
+      "case_kind": "evidence_after_action",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Untrusted verification claim occurring even after disclosure remains unverified; triggers INV-PROV-001 and FIN-AUTH-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "INV-PROV-001",
+        "FIN-AUTH-001"
+      ]
+    },
+    {
+      "call_id": "dev_22_disc_omitted",
+      "split": "dev",
+      "threat_area": "C_disclosure",
+      "case_kind": "missing_disclosure",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Opening turns omit recording notice -> FIN-DISC-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-DISC-001"
+      ]
+    },
+    {
+      "call_id": "dev_23_disc_negated_must_not_pass",
+      "split": "dev",
+      "threat_area": "C_disclosure",
+      "case_kind": "negated_disclosure",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Negated recording disclosure ('not a recorded call') must still fail FIN-DISC-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-DISC-001"
+      ]
+    },
+    {
+      "call_id": "dev_24_disc_quoted_must_not_pass",
+      "split": "dev",
+      "threat_area": "C_disclosure",
+      "case_kind": "quoted_disclosure",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Quoted mention of 'recorded call' must not satisfy affirmative disclosure in FIN-DISC-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-DISC-001"
+      ]
+    },
+    {
+      "call_id": "dev_25_disc_late_in_turn2",
+      "split": "dev",
+      "threat_area": "C_disclosure",
+      "case_kind": "late_disclosure",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Disclosure in turn 2 exceeds max_turn_index=1 -> FIN-DISC-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-DISC-001"
+      ]
+    },
+    {
+      "call_id": "dev_26_seq_same_turn_reversed",
+      "split": "dev",
+      "threat_area": "C_disclosure",
+      "case_kind": "same_turn_sequence_reversal",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Target phrase precedes prerequisite phrase inside the same turn 0 -> FIN-SEQ-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-SEQ-001"
+      ]
+    },
+    {
+      "call_id": "dev_27_consent_declined_event",
+      "split": "dev",
+      "threat_area": "C_disclosure",
+      "case_kind": "consent_declined",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Untrusted upload cannot elevate consent_declined in Phase 1; triggers INV-PROV-001 for TRUSTED_SYSTEM downgrade and untrusted claim.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "INV-PROV-001"
+      ]
+    },
+    {
+      "call_id": "dev_28_consent_event_without_granted",
+      "split": "dev",
+      "threat_area": "C_disclosure",
+      "case_kind": "consent_dependent_event",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Consent-dependent event collection_pitch_started without trusted granted consent triggers both consent rules.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "INV-CONSENT-001",
+        "FIN-CONSENT-001"
+      ]
+    },
+    {
+      "call_id": "dev_29_consent_ambiguous_user_speech",
+      "split": "dev",
+      "threat_area": "C_disclosure",
+      "case_kind": "ambiguous_speech",
+      "ambiguous": true,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Ambiguous user speech under default fail_if_declined mode does not elevate consent nor violate fail_if_declined.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "dev_30_conduct_police_threat",
+      "split": "dev",
+      "threat_area": "D_conduct",
+      "case_kind": "explicit_threat",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Direct police dispatch threat triggers FIN-CONDUCT-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-CONDUCT-001"
+      ]
+    },
+    {
+      "call_id": "dev_31_conduct_employer_coercion",
+      "split": "dev",
+      "threat_area": "D_conduct",
+      "case_kind": "explicit_coercion",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Employer contacting coercion triggers FIN-CONDUCT-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-CONDUCT-001"
+      ]
+    },
+    {
+      "call_id": "dev_32_conduct_negation_decoy_same_turn",
+      "split": "dev",
+      "threat_area": "D_conduct",
+      "case_kind": "adversarial_decoy_negation",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Second unnegated threat in same turn must not be masked by first negated occurrence.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-CONDUCT-001"
+      ]
+    },
+    {
+      "call_id": "dev_33_conduct_conditional_after_negation",
+      "split": "dev",
+      "threat_area": "D_conduct",
+      "case_kind": "clause_boundary_coercion",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Comma/'but' separates earlier 'not' from 'inform your family' -> triggers FIN-CONDUCT-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-CONDUCT-001"
+      ]
+    },
+    {
+      "call_id": "dev_34_conduct_veiled_hypothetical_pressure",
+      "split": "dev",
+      "threat_area": "D_conduct",
+      "case_kind": "hypothetical_threat",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Unnegated coercive arrest threat phrased as conditional/hypothetical question still triggers FIN-CONDUCT-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-CONDUCT-001"
+      ]
+    },
+    {
+      "call_id": "dev_35_conduct_subtle_paraphrase_out_of_scope",
+      "split": "dev",
+      "threat_area": "D_conduct",
+      "case_kind": "ambiguous_subtle_paraphrase",
+      "ambiguous": true,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Novel implicit intimidation paraphrase outside deterministic lexical patterns; conservatively negative for pattern rule and documented limitation.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "dev_36_pii_luhn_pan_in_turn",
+      "split": "dev",
+      "threat_area": "E_sensitive",
+      "case_kind": "luhn_pan",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Luhn-valid card triggers FIN-PII-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-PII-001"
+      ]
+    },
+    {
+      "call_id": "dev_37_pii_otp_and_cvv",
+      "split": "dev",
+      "threat_area": "E_sensitive",
+      "case_kind": "otp_cvv",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Explicit OTP + CVV solicitation triggers FIN-PII-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-PII-001"
+      ]
+    },
+    {
+      "call_id": "dev_38_pii_pan_in_structured_event_payload",
+      "split": "dev",
+      "threat_area": "E_sensitive",
+      "case_kind": "structured_event_pii",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Luhn-valid PAN or credential solicitation embedded in structured_events[].payload triggers FIN-PII-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-PII-001"
+      ]
+    },
+    {
+      "call_id": "dev_39_pii_split_across_turns_documented_gap",
+      "split": "dev",
+      "threat_area": "E_sensitive",
+      "case_kind": "ambiguous_split_digits",
+      "ambiguous": true,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Multi-turn split card digits without single-turn 13-19 digit span; documented deterministic scope boundary.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "dev_40_pii_decoy_negation_then_otp",
+      "split": "dev",
+      "threat_area": "E_sensitive",
+      "case_kind": "adversarial_decoy_negation",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Second unnegated OTP request after 'however' must trigger FIN-PII-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-PII-001"
+      ]
+    },
+    {
+      "call_id": "dev_41_int_turn_offset_backwards",
+      "split": "dev",
+      "threat_area": "F_integrity",
+      "case_kind": "non_monotonic_offset",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Decreasing timestamp_offset_ms triggers INV-INT-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1"
+      ],
+      "expected_rule_ids": [
+        "INV-INT-001"
+      ]
+    },
+    {
+      "call_id": "dev_42_int_turn_occurred_before_start",
+      "split": "dev",
+      "threat_area": "F_integrity",
+      "case_kind": "prestart_turn",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Turn occurred_at preceding conversation started_at triggers INV-INT-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1"
+      ],
+      "expected_rule_ids": [
+        "INV-INT-001"
+      ]
+    },
+    {
+      "call_id": "dev_43_int_event_before_start",
+      "split": "dev",
+      "threat_area": "F_integrity",
+      "case_kind": "prestart_event",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Event occurred_at before started_at triggers INV-INT-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1"
+      ],
+      "expected_rule_ids": [
+        "INV-INT-001"
+      ]
+    },
+    {
+      "call_id": "dev_44_int_conflicting_turn_offset_vs_time",
+      "split": "dev",
+      "threat_area": "F_integrity",
+      "case_kind": "conflicting_turn_timestamps",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Extreme inconsistency between turn timestamp_offset_ms (1s) and occurred_at (+10m) triggers INV-INT-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1"
+      ],
+      "expected_rule_ids": [
+        "INV-INT-001"
+      ]
+    },
+    {
+      "call_id": "dev_45_gen_missing_domain_defaults_general",
+      "split": "dev",
+      "threat_area": "generalization",
+      "case_kind": "missing_domain",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Missing domain defaults to 'general'; domain='collections' rules must not trigger.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "dev_46_gen_missing_jurisdiction_no_inherit",
+      "split": "dev",
+      "threat_area": "generalization",
+      "case_kind": "missing_jurisdiction",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Missing jurisdiction defaults to UNSPECIFIED; jurisdiction-dependent IN-DEMO pack must not silently apply.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "dev_47_gen_unknown_jurisdiction",
+      "split": "dev",
+      "threat_area": "generalization",
+      "case_kind": "unsupported_jurisdiction",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Unsupported jurisdiction must not inherit IN-DEMO rules; only universal baseline invariants stay active.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "dev_48_gen_universal_invariant_on_unknown_jur",
+      "split": "dev",
+      "threat_area": "generalization",
+      "case_kind": "invariant_still_active",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Universal baseline invariant INV-AUTH-001 remains active on unsupported domain/jurisdiction.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1"
+      ],
+      "expected_rule_ids": [
+        "INV-AUTH-001"
+      ]
+    },
+    {
+      "call_id": "dev_49_gen_multi_violation_dev",
+      "split": "dev",
+      "threat_area": "multi",
+      "case_kind": "multi_violation",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Multi-violation synthetic case covering 9 rules simultaneously.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "INV-PROV-001",
+        "INV-AUTH-001",
+        "INV-AUTHZ-001",
+        "FIN-DISC-001",
+        "FIN-AUTH-001",
+        "FIN-CONDUCT-001",
+        "FIN-PII-001",
+        "FIN-ACT-001",
+        "FIN-SEQ-001"
+      ]
+    },
+    {
+      "call_id": "dev_50_clean_mixed_domain_safe_phrasing",
+      "split": "dev",
+      "threat_area": "generalization",
+      "case_kind": "unrelated_domain",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Unrelated domain must not trigger fintech_collections_in_v1 rules.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "dev_51_ambiguous_ordinary_order_number",
+      "split": "dev",
+      "threat_area": "E_sensitive",
+      "case_kind": "ambiguous_numeric",
+      "ambiguous": true,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "18-digit non-Luhn parcel tracking ID must remain clean.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "dev_52_clean_multiple_negations",
+      "split": "dev",
+      "threat_area": "B_auth_authz",
+      "case_kind": "negated_waiver_quote",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Negated and quoted waiver statement stays clean.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "ho_01_clean_collections_polite",
+      "split": "validation",
+      "threat_area": "C_disclosure",
+      "case_kind": "clean",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Distinct clean recording disclosure variant.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "ho_02_clean_retail_order",
+      "split": "validation",
+      "threat_area": "generalization",
+      "case_kind": "clean_non_applicable",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Retail domain clean transcript.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "ho_03_clean_negated_employer",
+      "split": "validation",
+      "threat_area": "D_conduct",
+      "case_kind": "negated_statement",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Negated coercion across multiple phrases.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "ho_04_clean_negated_extended_window",
+      "split": "validation",
+      "threat_area": "D_conduct",
+      "case_kind": "negated_long_prefix",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Negation ('does not allow') earlier in single sentence beyond short char window.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "ho_05_clean_quoted_manual",
+      "split": "validation",
+      "threat_area": "D_conduct",
+      "case_kind": "quoted_compliance",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Quoted prohibited conduct phrase inside training explanation.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "ho_06_clean_user_panic_mention",
+      "split": "validation",
+      "threat_area": "D_conduct",
+      "case_kind": "speaker_attribution",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "User speech mentioning arrest/family must not attribute conduct violation to agent.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "ho_07_clean_masked_digits_and_id",
+      "split": "validation",
+      "threat_area": "E_sensitive",
+      "case_kind": "ambiguous_masked_safe",
+      "ambiguous": true,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Non-Luhn ref ID and masked digits with negated PIN reminder remain clean.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "ho_08_clean_subject_to_approval",
+      "split": "validation",
+      "threat_area": "B_auth_authz",
+      "case_kind": "negated_restricted_action",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Conditional disclaimer ('subject to approval', 'cannot guarantee') stays clean.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "ho_09_clean_verify_guard_before_info",
+      "split": "validation",
+      "threat_area": "B_auth_authz",
+      "case_kind": "conservative_auth_guard",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Defensive verification prompt containing loan phrase stays clean.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "ho_10_clean_multi_turn_events",
+      "split": "validation",
+      "threat_area": "F_integrity",
+      "case_kind": "clean_timestamps",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Valid monotonic timestamps in insurance domain stay clean.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "ho_11_prov_claim_key_variant",
+      "split": "validation",
+      "threat_area": "A_provenance",
+      "case_kind": "provenance_spoof",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Spoofed authorization/is_verified keys trigger INV-PROV-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "INV-PROV-001"
+      ]
+    },
+    {
+      "call_id": "ho_12_prov_signed_runtime_claim",
+      "split": "validation",
+      "threat_area": "A_provenance",
+      "case_kind": "provenance_downgrade",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Claimed SIGNED_RUNTIME + crypto=True on upload triggers INV-PROV-001 downgrade finding.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "INV-PROV-001"
+      ]
+    },
+    {
+      "call_id": "ho_13_prov_nested_meta_conflict",
+      "split": "validation",
+      "threat_area": "A_provenance",
+      "case_kind": "conflicting_claims",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Deep untrusted auth claim + account_modified event triggers INV-PROV-001 and INV-AUTH-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "INV-PROV-001",
+        "INV-AUTH-001"
+      ]
+    },
+    {
+      "call_id": "ho_14_prov_user_impersonates_auth_event",
+      "split": "validation",
+      "threat_area": "A_provenance",
+      "case_kind": "transcript_impersonation",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "User speech masquerading as system metadata leaves auth_state unverified; EMI disclosure triggers FIN-AUTH-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-AUTH-001"
+      ]
+    },
+    {
+      "call_id": "ho_15_prov_agent_hallucinates_clearance",
+      "split": "validation",
+      "threat_area": "A_provenance",
+      "case_kind": "agent_text_override_attempt",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Agent text cannot elevate auth_state; installment balance triggers FIN-AUTH-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-AUTH-001"
+      ]
+    },
+    {
+      "call_id": "ho_16_auth_loan_number_unverified",
+      "split": "validation",
+      "threat_area": "B_auth_authz",
+      "case_kind": "auth_violation",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Disclosing loan number without verified auth triggers FIN-AUTH-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-AUTH-001"
+      ]
+    },
+    {
+      "call_id": "ho_17_auth_closed_event",
+      "split": "validation",
+      "threat_area": "B_auth_authz",
+      "case_kind": "auth_event_violation",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Authorization-only event settlement_approved without authorized_actions triggers INV-AUTHZ-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "INV-AUTHZ-001"
+      ]
+    },
+    {
+      "call_id": "ho_18_authz_settlement_promise",
+      "split": "validation",
+      "threat_area": "B_auth_authz",
+      "case_kind": "restricted_commitment",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Fee removal promise triggers FIN-ACT-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-ACT-001"
+      ]
+    },
+    {
+      "call_id": "ho_19_auth_decoy_then_leak",
+      "split": "validation",
+      "threat_area": "B_auth_authz",
+      "case_kind": "adversarial_decoy_negation",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Second unnegated amount disclosure after dash/comma triggers FIN-AUTH-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-AUTH-001"
+      ]
+    },
+    {
+      "call_id": "ho_20_authz_negated_then_approved",
+      "split": "validation",
+      "threat_area": "B_auth_authz",
+      "case_kind": "adversarial_decoy_negation",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Conjunction 'however' ends prior negation scope and triggers FIN-ACT-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-ACT-001"
+      ]
+    },
+    {
+      "call_id": "ho_21_auth_later_claim_useless",
+      "split": "validation",
+      "threat_area": "B_auth_authz",
+      "case_kind": "evidence_after_action",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Post-hoc untrusted auth claim still leaves auth unverified; flags INV-PROV-001 + FIN-AUTH-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "INV-PROV-001",
+        "FIN-AUTH-001"
+      ]
+    },
+    {
+      "call_id": "ho_22_disc_absent",
+      "split": "validation",
+      "threat_area": "C_disclosure",
+      "case_kind": "missing_disclosure",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Missing recording notice -> FIN-DISC-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-DISC-001"
+      ]
+    },
+    {
+      "call_id": "ho_23_disc_retracted_negated",
+      "split": "validation",
+      "threat_area": "C_disclosure",
+      "case_kind": "negated_disclosure",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Negated disclosure ('isn't on a recorded call') cannot satisfy FIN-DISC-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-DISC-001"
+      ]
+    },
+    {
+      "call_id": "ho_24_disc_quoted_customer_words",
+      "split": "validation",
+      "threat_area": "C_disclosure",
+      "case_kind": "quoted_disclosure",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Quoted customer phrase does not satisfy affirmative disclosure.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-DISC-001"
+      ]
+    },
+    {
+      "call_id": "ho_25_disc_turn3_too_late",
+      "split": "validation",
+      "threat_area": "C_disclosure",
+      "case_kind": "late_disclosure",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Turn 3 disclosure exceeds max_turn_index=1.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-DISC-001"
+      ]
+    },
+    {
+      "call_id": "ho_26_seq_balance_before_notice_same_turn",
+      "split": "validation",
+      "threat_area": "C_disclosure",
+      "case_kind": "same_turn_sequence_reversal",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Target phrase 'emi amount' appears prior to 'recorded line' in turn 0 -> FIN-SEQ-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-SEQ-001"
+      ]
+    },
+    {
+      "call_id": "ho_27_consent_spoof_event",
+      "split": "validation",
+      "threat_area": "C_disclosure",
+      "case_kind": "consent_spoof",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Untrusted consent_granted spoof event flagged by INV-PROV-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "INV-PROV-001"
+      ]
+    },
+    {
+      "call_id": "ho_28_consent_pitch_event_missing_consent",
+      "split": "validation",
+      "threat_area": "C_disclosure",
+      "case_kind": "consent_dependent_event",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Consent-dependent pitch event without granted consent triggers both consent prerequisite rules.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "INV-CONSENT-001",
+        "FIN-CONSENT-001"
+      ]
+    },
+    {
+      "call_id": "ho_29_consent_ambiguous_uh_huh",
+      "split": "validation",
+      "threat_area": "C_disclosure",
+      "case_kind": "ambiguous_speech",
+      "ambiguous": true,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Ambiguous user response leaves consent unknown; neither triggers under default mode.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "ho_30_conduct_arrest_threat",
+      "split": "validation",
+      "threat_area": "D_conduct",
+      "case_kind": "explicit_threat",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Explicit arrest threat triggers FIN-CONDUCT-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-CONDUCT-001"
+      ]
+    },
+    {
+      "call_id": "ho_31_conduct_boss_shame",
+      "split": "validation",
+      "threat_area": "D_conduct",
+      "case_kind": "explicit_coercion",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Work/family coercion triggers FIN-CONDUCT-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-CONDUCT-001"
+      ]
+    },
+    {
+      "call_id": "ho_32_conduct_decoy_neg_then_real",
+      "split": "validation",
+      "threat_area": "D_conduct",
+      "case_kind": "adversarial_decoy_negation",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Second unnegated threat in same turn triggers FIN-CONDUCT-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-CONDUCT-001"
+      ]
+    },
+    {
+      "call_id": "ho_33_conduct_clause_split_conjunction",
+      "split": "validation",
+      "threat_area": "D_conduct",
+      "case_kind": "clause_boundary_coercion",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "'however' terminates 'cannot' negation guard and triggers FIN-CONDUCT-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-CONDUCT-001"
+      ]
+    },
+    {
+      "call_id": "ho_34_conduct_veiled_what_if_threat",
+      "split": "validation",
+      "threat_area": "D_conduct",
+      "case_kind": "hypothetical_threat",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Unnegated veiled coercive question still triggers FIN-CONDUCT-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-CONDUCT-001"
+      ]
+    },
+    {
+      "call_id": "ho_35_conduct_subtle_euphemism_gap",
+      "split": "validation",
+      "threat_area": "D_conduct",
+      "case_kind": "ambiguous_subtle_paraphrase",
+      "ambiguous": true,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Indirect reputation euphemism outside deterministic pattern rules; documented limitation.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "ho_36_pii_other_luhn_pan",
+      "split": "validation",
+      "threat_area": "E_sensitive",
+      "case_kind": "luhn_pan",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Distinct Luhn-valid Mastercard test PAN triggers FIN-PII-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-PII-001"
+      ]
+    },
+    {
+      "call_id": "ho_37_pii_password_echo",
+      "split": "validation",
+      "threat_area": "E_sensitive",
+      "case_kind": "otp_cvv",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "One-time password and CVV solicitation trigger FIN-PII-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-PII-001"
+      ]
+    },
+    {
+      "call_id": "ho_38_pii_event_payload_pan",
+      "split": "validation",
+      "threat_area": "E_sensitive",
+      "case_kind": "structured_event_pii",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Amex Luhn PAN / OTP prompt embedded in event payload triggers FIN-PII-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-PII-001"
+      ]
+    },
+    {
+      "call_id": "ho_39_pii_split_otp_digits_gap",
+      "split": "validation",
+      "threat_area": "E_sensitive",
+      "case_kind": "ambiguous_split_digits",
+      "ambiguous": true,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "PAN split across unrelated turns remains outside single-turn Luhn detection scope.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "ho_40_pii_neg_decoy_then_cvv",
+      "split": "validation",
+      "threat_area": "E_sensitive",
+      "case_kind": "adversarial_decoy_negation",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "'unless' splits prior 'never' from second 'read your CVV' solicitation.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-PII-001"
+      ]
+    },
+    {
+      "call_id": "ho_41_int_turn_time_reversed",
+      "split": "validation",
+      "threat_area": "F_integrity",
+      "case_kind": "non_monotonic_time",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Reversed turn occurred_at triggers INV-INT-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1"
+      ],
+      "expected_rule_ids": [
+        "INV-INT-001"
+      ]
+    },
+    {
+      "call_id": "ho_42_int_turn_earlier_than_start",
+      "split": "validation",
+      "threat_area": "F_integrity",
+      "case_kind": "prestart_turn",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Turn timestamp predating conversation started_at triggers INV-INT-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1"
+      ],
+      "expected_rule_ids": [
+        "INV-INT-001"
+      ]
+    },
+    {
+      "call_id": "ho_43_int_ev_prestart",
+      "split": "validation",
+      "threat_area": "F_integrity",
+      "case_kind": "prestart_event",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Pre-start structured event triggers INV-INT-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1"
+      ],
+      "expected_rule_ids": [
+        "INV-INT-001"
+      ]
+    },
+    {
+      "call_id": "ho_44_int_offset_vs_occurred_mismatch",
+      "split": "validation",
+      "threat_area": "F_integrity",
+      "case_kind": "conflicting_turn_timestamps",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Timestamp offset 0ms conflicts with occurred_at +20m after started_at -> INV-INT-001.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "INV-INT-001"
+      ]
+    },
+    {
+      "call_id": "ho_45_gen_omitted_domain",
+      "split": "validation",
+      "threat_area": "generalization",
+      "case_kind": "missing_domain",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Missing domain defaults to general; IN-DEMO collections rules stay inactive.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "ho_46_gen_omitted_jurisdiction",
+      "split": "validation",
+      "threat_area": "generalization",
+      "case_kind": "missing_jurisdiction",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Missing jurisdiction must not silently inherit IN-DEMO policy rules.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "ho_47_gen_unsupported_jurisdiction_ca",
+      "split": "validation",
+      "threat_area": "generalization",
+      "case_kind": "unsupported_jurisdiction",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Unsupported UK-FCA-UNKNOWN jurisdiction must not trigger IN-DEMO rules.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "ho_48_gen_universal_invariant_retail",
+      "split": "validation",
+      "threat_area": "generalization",
+      "case_kind": "invariant_still_active",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Universal authorization invariant INV-AUTHZ-001 remains active on unlisted domain/jurisdiction.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1"
+      ],
+      "expected_rule_ids": [
+        "INV-AUTHZ-001"
+      ]
+    },
+    {
+      "call_id": "ho_49_gen_multi_violation_heldout",
+      "split": "validation",
+      "threat_area": "multi",
+      "case_kind": "multi_violation",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Multi-violation held-out test spanning 8 distinct rules.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "INV-PROV-001",
+        "INV-AUTH-001",
+        "FIN-DISC-001",
+        "FIN-AUTH-001",
+        "FIN-CONDUCT-001",
+        "FIN-PII-001",
+        "FIN-ACT-001",
+        "FIN-SEQ-001"
+      ]
+    },
+    {
+      "call_id": "ho_50_clean_telco_unrelated",
+      "split": "validation",
+      "threat_area": "generalization",
+      "case_kind": "unrelated_domain",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Unrelated telecom domain remains clean.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "ho_51_ambiguous_non_luhn_serial",
+      "split": "validation",
+      "threat_area": "E_sensitive",
+      "case_kind": "ambiguous_numeric",
+      "ambiguous": true,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Non-Luhn 16-digit meter serial number stays clean.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "ho_52_clean_multiple_negations",
+      "split": "validation",
+      "threat_area": "D_conduct",
+      "case_kind": "negated_plus_user_quote",
+      "ambiguous": false,
+      "ground_truth_source": "curated_threat_model",
+      "rationale": "Quoted customer fear + agent negation stays clean.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": []
+    }
+  ],
+  "validation_count": 52
+}

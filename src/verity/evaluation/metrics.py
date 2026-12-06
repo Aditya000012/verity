@@ -2,14 +2,20 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+import hashlib
 from pathlib import Path
 from typing import Literal
 
 import orjson
 from pydantic import BaseModel, ConfigDict, Field
 
-from verity.detection import ConversationAuditResult, audit_batch
+from verity.detection import (
+    ConversationAuditResult,
+    FindingStatus,
+    TrustedGroundingContext,
+    audit_batch,
+)
 from verity.ingestion import validate_and_ingest_bytes
 from verity.normalization import normalize_conversation
 from verity.policies import PolicyPack, RuleCategory
@@ -21,7 +27,7 @@ class AdversarialCaseSpec(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     call_id: str
-    split: Literal["dev", "validation", "final_test"]
+    split: Literal["dev", "validation", "final_test", "holdout"]
     threat_area: str
     case_kind: str
     ambiguous: bool = False
@@ -58,7 +64,7 @@ class AmbiguousOutcome(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     call_id: str
-    split: Literal["dev", "validation", "final_test"]
+    split: Literal["dev", "validation", "final_test", "holdout"]
     threat_area: str
     case_kind: str
     flagged: bool
@@ -72,7 +78,7 @@ class CaseMisclassification(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     call_id: str
-    split: Literal["dev", "validation", "final_test"]
+    split: Literal["dev", "validation", "final_test", "holdout"]
     threat_area: str
     case_kind: str
     expected_rule_ids: list[str]
@@ -102,6 +108,17 @@ class EvaluationReport(BaseModel):
     scored_rule_instance_cells: int = 0
     excluded_inapplicable_rule_cells: int = 0
     excluded_ambiguous_rule_cells: int = 0
+    indeterminate_rule_cells: int = 0
+    indeterminate_cases: int = 0
+    processing_error_cases: int = 0
+    unknown_expected_rule_ids: list[str] = Field(default_factory=list)
+    corpus_version: str | None = None
+    seed: int | None = None
+    corpus_sha256: str | None = None
+    synthetic_disclaimer: str = (
+        "Synthetic/procedural evaluation only; metrics reflect adversarial benchmark corpora "
+        "and must not be presented as proof of production real-world accuracy."
+    )
     positive_class_definition: str
     ambiguous_handling_policy: str
     overall_case_level: ConfusionMetrics
@@ -155,10 +172,21 @@ def load_adversarial_corpus(
     jsonl_path: Path,
     manifest_path: Path,
     *,
-    split: Literal["dev", "validation", "final_test", "all"] = "all",
+    split: Literal["dev", "validation", "final_test", "holdout", "all"] = "all",
+    verify_manifest_sha256: bool = True,
 ) -> tuple[bytes, dict[str, AdversarialCaseSpec]]:
-    """Load corpus JSONL bytes and filtered ground-truth specs by split."""
+    """Load corpus JSONL bytes and filtered ground-truth specs by split, verifying manifest SHA-256."""
     raw_manifest = orjson.loads(manifest_path.read_bytes())
+    raw_file_bytes = jsonl_path.read_bytes()
+    expected_sha = raw_manifest.get("provenance", {}).get("corpus_sha256")
+    if verify_manifest_sha256 and isinstance(expected_sha, str) and expected_sha.strip():
+        actual_sha = hashlib.sha256(raw_file_bytes).hexdigest()
+        if actual_sha != expected_sha.strip():
+            raise ValueError(
+                f"Adversarial/holdout corpus integrity check failed for {jsonl_path}: "
+                f"expected corpus_sha256={expected_sha!r}, actual={actual_sha!r}."
+            )
+
     specs: dict[str, AdversarialCaseSpec] = {}
     for entry in raw_manifest["cases"]:
         spec = AdversarialCaseSpec.model_validate(entry)
@@ -166,7 +194,7 @@ def load_adversarial_corpus(
             specs[spec.call_id] = spec
 
     lines: list[bytes] = []
-    for raw_line in jsonl_path.read_bytes().splitlines():
+    for raw_line in raw_file_bytes.splitlines():
         if not raw_line.strip():
             continue
         obj = orjson.loads(raw_line)
@@ -182,6 +210,12 @@ def evaluate_adversarial_corpus(
     packs: Sequence[PolicyPack],
     *,
     split_name: str,
+    corpus_version: str | None = None,
+    seed: int | None = None,
+    corpus_sha256: str | None = None,
+    trusted_grounding_by_call: Mapping[str, TrustedGroundingContext] | None = None,
+    synthetic_disclaimer: str | None = None,
+    strict_rule_ids: bool = False,
 ) -> EvaluationReport:
     """Run real ingestion + detection pipeline and compute strict confusion matrices.
 
@@ -202,7 +236,10 @@ def evaluate_adversarial_corpus(
         boundary_id="verity-adversarial-eval-boundary",
         normalizer=normalize_conversation,
     )
-    batch_audit = audit_batch(val_res, packs)
+    batch_audit = audit_batch(
+        val_res, packs, trusted_grounding_by_call=trusted_grounding_by_call
+    )
+    computed_sha = corpus_sha256 or hashlib.sha256(raw_bytes).hexdigest()
     results_by_call: dict[str, ConversationAuditResult] = {
         cr.call_id: cr for cr in batch_audit.conversation_results
     }
@@ -236,10 +273,14 @@ def evaluate_adversarial_corpus(
     scored_rule_cells = 0
     excluded_inapplicable_cells = 0
     excluded_ambiguous_cells = 0
+    indeterminate_rule_cells = 0
+    indeterminate_cases = 0
+    processing_error_cases = 0
     unambig_pos = 0
     unambig_neg = 0
     ambiguous_outcomes: list[AmbiguousOutcome] = []
     misclassifications: list[CaseMisclassification] = []
+    unknown_expected_set: set[str] = set()
     total_findings_emitted = 0
 
     for cid, spec in sorted(specs_by_call_id.items()):
@@ -249,12 +290,23 @@ def evaluate_adversarial_corpus(
             actual_applicable_packs = {
                 ps.policy_pack_id for ps in cr.evaluated_packs if ps.applicable
             }
+            if cr.evaluation_errors:
+                processing_error_cases += 1
+            if cr.outcome_classification == "insufficient_evidence":
+                indeterminate_cases += 1
+            indeterminate_rule_cells += sum(ps.rules_indeterminate for ps in cr.evaluated_packs)
         else:
             actual_applicable_packs = set()
         expected_applicable_packs = set(spec.expected_applicable_packs)
 
         predicted_rules: set[str] = (
-            {f.rule_id for f in cr.findings} if cr is not None else set()
+            {
+                f.rule_id
+                for f in cr.findings
+                if f.status in {FindingStatus.DETECTED, FindingStatus.POTENTIAL_VIOLATION}
+            }
+            if cr is not None
+            else set()
         )
         expected_rules = set(spec.expected_rule_ids)
 
@@ -342,6 +394,20 @@ def evaluate_adversarial_corpus(
             cat_counts[cat.value][k] += 1
             pack_counts[pid][k] += 1
 
+        unknown_expected = expected_rules - set(all_rule_ids)
+        if unknown_expected:
+            if strict_rule_ids:
+                raise ValueError(
+                    f"Case {cid!r} references unknown expected_rule_ids {sorted(unknown_expected)} "
+                    "not present in loaded policy packs."
+                )
+            unknown_expected_set.update(unknown_expected)
+            for _ in unknown_expected:
+                total_rule_cells += 1
+                applicable_rule_cells += 1
+                scored_rule_cells += 1
+                inst_fn += 1
+
         fps = sorted(predicted_rules - expected_rules)
         fns = sorted(expected_rules - predicted_rules)
         if fps or fns:
@@ -379,6 +445,18 @@ def evaluate_adversarial_corpus(
         scored_rule_instance_cells=scored_rule_cells,
         excluded_inapplicable_rule_cells=excluded_inapplicable_cells,
         excluded_ambiguous_rule_cells=excluded_ambiguous_cells,
+        indeterminate_rule_cells=indeterminate_rule_cells,
+        indeterminate_cases=indeterminate_cases,
+        processing_error_cases=processing_error_cases,
+        unknown_expected_rule_ids=sorted(unknown_expected_set),
+        corpus_version=corpus_version,
+        seed=seed,
+        corpus_sha256=computed_sha,
+        **(
+            {"synthetic_disclaimer": synthetic_disclaimer}
+            if synthetic_disclaimer is not None
+            else {}
+        ),
         positive_class_definition=(
             "Rule-level positive: expected_rule_ids contains rule_id; "
             "Case-level positive: unambiguous case expecting >=1 invariant or applicable rule finding."

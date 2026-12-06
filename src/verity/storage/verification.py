@@ -544,6 +544,195 @@ def _check_cross_table_completeness(
                         last_hash=last_hash,
                     )
 
+    if _table_exists(conn, "stream_checkpoints"):
+        cp_rows = conn.execute(
+            """
+            SELECT stream_id, chunks_committed, last_committed_byte_offset,
+                   last_committed_line_number, committed_prefix_sha256,
+                   last_batch_id, last_audit_id
+            FROM stream_checkpoints
+            ORDER BY stream_id ASC;
+            """
+        ).fetchall()
+        for cp in cp_rows:
+            sid = str(cp["stream_id"])
+            chunks = int(cp["chunks_committed"])
+            if chunks <= 0:
+                continue
+            ev_id = f"evt_stream_{sid}_c{chunks}"
+            ev = conn.execute(
+                "SELECT event_type, payload_json FROM audit_events WHERE event_id = ?;",
+                (ev_id,),
+            ).fetchone()
+            if ev is None or ev["event_type"] != "STREAM_CHECKPOINT_COMMITTED":
+                return _mismatch_result(
+                    category="CHECKPOINT_MISMATCH",
+                    message=f"Stream checkpoint {sid!r} (chunk {chunks}) lacks its STREAM_CHECKPOINT_COMMITTED event.",
+                    events_checked=events_checked,
+                    last_hash=last_hash,
+                )
+            ev_payload = _parse_strict_json(str(ev["payload_json"]))
+            if (
+                ev_payload.get("stream_id") != sid
+                or ev_payload.get("chunk_index") != chunks
+                or ev_payload.get("byte_offset") != int(cp["last_committed_byte_offset"])
+                or ev_payload.get("line_number") != int(cp["last_committed_line_number"])
+                or ev_payload.get("committed_prefix_sha256") != str(cp["committed_prefix_sha256"])
+                or ev_payload.get("last_batch_id") != cp["last_batch_id"]
+                or ev_payload.get("last_audit_id") != cp["last_audit_id"]
+            ):
+                return _mismatch_result(
+                    category="CHECKPOINT_MISMATCH",
+                    message=f"Stream checkpoint {sid!r} row mismatches committed audit event {ev_id!r}.",
+                    events_checked=events_checked,
+                    last_hash=last_hash,
+                )
+
+    if _table_exists(conn, "audit_lifecycle_runs"):
+        lc_rows = conn.execute(
+            """
+            SELECT submission_id, state, batch_id, audit_id, stream_id, attempt_count
+            FROM audit_lifecycle_runs
+            ORDER BY submission_id ASC;
+            """
+        ).fetchall()
+        for lc in lc_rows:
+            sid = str(lc["submission_id"])
+            st = str(lc["state"])
+            if st in {"completed", "completed_with_errors"}:
+                aid = lc["audit_id"]
+                bid = lc["batch_id"]
+                if not aid or not bid:
+                    return _mismatch_result(
+                        category="LIFECYCLE_MISMATCH",
+                        message=f"Completed lifecycle run {sid!r} is missing batch_id or audit_id.",
+                        events_checked=events_checked,
+                        last_hash=last_hash,
+                    )
+                if (
+                    conn.execute("SELECT 1 FROM audit_runs WHERE audit_id = ?;", (aid,)).fetchone() is None
+                    or conn.execute("SELECT 1 FROM ingestion_batches WHERE batch_id = ?;", (bid,)).fetchone() is None
+                ):
+                    return _mismatch_result(
+                        category="LIFECYCLE_MISMATCH",
+                        message=f"Completed lifecycle run {sid!r} references missing audit {aid!r} or batch {bid!r}.",
+                        events_checked=events_checked,
+                        last_hash=last_hash,
+                    )
+                ev_id = f"evt_lifecycle_{sid}_a{int(lc['attempt_count'])}"
+                ev = conn.execute(
+                    "SELECT event_type, payload_json FROM audit_events WHERE event_id = ?;",
+                    (ev_id,),
+                ).fetchone()
+                if ev is None or ev["event_type"] != "AUDIT_LIFECYCLE_COMPLETED":
+                    return _mismatch_result(
+                        category="LIFECYCLE_MISMATCH",
+                        message=f"Completed lifecycle run {sid!r} lacks AUDIT_LIFECYCLE_COMPLETED event {ev_id!r}.",
+                        events_checked=events_checked,
+                        last_hash=last_hash,
+                    )
+                ev_payload = _parse_strict_json(str(ev["payload_json"]))
+                if (
+                    ev_payload.get("audit_id") != aid
+                    or ev_payload.get("batch_id") != bid
+                    or ev_payload.get("terminal_state") != st
+                ):
+                    return _mismatch_result(
+                        category="LIFECYCLE_MISMATCH",
+                        message=f"Lifecycle record {sid!r} mismatches committed event {ev_id!r}.",
+                        events_checked=events_checked,
+                        last_hash=last_hash,
+                    )
+            else:
+                ev_id = f"evt_lifecycle_{sid}_a{int(lc['attempt_count'])}"
+                ev = conn.execute(
+                    "SELECT 1 FROM audit_events WHERE event_id = ?;",
+                    (ev_id,),
+                ).fetchone()
+                if ev is not None:
+                    return _mismatch_result(
+                        category="LIFECYCLE_MISMATCH",
+                        message=(
+                            f"Lifecycle record {sid!r} in state {st!r} conflicts with committed "
+                            f"completion event {ev_id!r}."
+                        ),
+                        events_checked=events_checked,
+                        last_hash=last_hash,
+                    )
+
+    if _table_exists(conn, "call_trace_lifecycle"):
+        ct_rows = conn.execute(
+            """
+            SELECT call_id, current_stage, batch_id, audit_id
+            FROM call_trace_lifecycle
+            ORDER BY call_id ASC;
+            """
+        ).fetchall()
+        for ct in ct_rows:
+            cid = str(ct["call_id"])
+            stage = str(ct["current_stage"])
+            aid = ct["audit_id"]
+            bid = ct["batch_id"]
+            if stage in {"completed", "completed_with_errors"}:
+                if not aid or not bid:
+                    return _mismatch_result(
+                        category="CALL_TRACE_MISMATCH",
+                        message=f"Completed call trace {cid!r} is missing batch_id or audit_id.",
+                        events_checked=events_checked,
+                        last_hash=last_hash,
+                    )
+                if (
+                    conn.execute(
+                        "SELECT 1 FROM conversation_audit_results WHERE audit_id = ? AND call_id = ?;",
+                        (aid, cid),
+                    ).fetchone()
+                    is None
+                    or conn.execute(
+                        "SELECT 1 FROM ingestion_batches WHERE batch_id = ?;",
+                        (bid,),
+                    ).fetchone()
+                    is None
+                ):
+                    return _mismatch_result(
+                        category="CALL_TRACE_MISMATCH",
+                        message=(
+                            f"Completed call trace {cid!r} references missing audit {aid!r}, "
+                            f"conversation result, or batch {bid!r}."
+                        ),
+                        events_checked=events_checked,
+                        last_hash=last_hash,
+                    )
+            elif stage == "rejected":
+                if not bid or (
+                    conn.execute(
+                        "SELECT 1 FROM ingestion_batches WHERE batch_id = ?;",
+                        (bid,),
+                    ).fetchone()
+                    is None
+                ):
+                    return _mismatch_result(
+                        category="CALL_TRACE_MISMATCH",
+                        message=f"Rejected call trace {cid!r} is missing committed ingestion batch {bid!r}.",
+                        events_checked=events_checked,
+                        last_hash=last_hash,
+                    )
+            elif aid is not None and (
+                conn.execute(
+                    "SELECT 1 FROM conversation_audit_results WHERE audit_id = ? AND call_id = ?;",
+                    (aid, cid),
+                ).fetchone()
+                is not None
+            ):
+                return _mismatch_result(
+                    category="CALL_TRACE_MISMATCH",
+                    message=(
+                        f"Call trace {cid!r} in stage {stage!r} conflicts with committed "
+                        f"conversation audit result under audit_id={aid!r}."
+                    ),
+                    events_checked=events_checked,
+                    last_hash=last_hash,
+                )
+
     return None
 
 
@@ -831,10 +1020,30 @@ def verify_audit_chain_conn(
     if cross_failure is not None:
         return cross_failure
 
+    subsystems = ["audit_events"]
+    if _table_exists(conn, "ingestion_batches"):
+        subsystems.extend(
+            [
+                "ingestion_batches",
+                "audit_runs",
+                "conversation_audit_results",
+                "findings",
+                "evidence_references",
+            ]
+        )
+    if _table_exists(conn, "stream_checkpoints"):
+        subsystems.append("stream_checkpoints")
+    if _table_exists(conn, "audit_lifecycle_runs"):
+        subsystems.append("audit_lifecycle_runs")
+    if _table_exists(conn, "call_trace_lifecycle"):
+        subsystems.append("call_trace_lifecycle")
+    if _table_exists(conn, "ingress_queue"):
+        subsystems.append("ingress_queue")
+
     msg = (
         "Audit event chain is empty (valid genesis state)."
         if events_checked == 0
-        else f"Verified {events_checked} audit event(s); hash chain intact."
+        else f"Verified {events_checked} audit event(s); hash chain and cross-table commitments intact."
     )
     return ChainVerificationResult(
         valid=True,
@@ -844,6 +1053,7 @@ def verify_audit_chain_conn(
         message=msg,
         tip_hash=last_hash,
         hash_version=HASH_FORMAT_VERSION,
+        verified_subsystems=subsystems,
     )
 
 

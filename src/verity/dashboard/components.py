@@ -7,6 +7,7 @@ import plotly.express as px
 import streamlit as st
 
 from verity import __version__
+from verity.dashboard.presenters import count_indeterminate_calls
 from verity.detection import BatchAuditResult
 from verity.ingestion.models import ValidationResult
 from verity.storage import AuditRepository, StorageError
@@ -56,23 +57,27 @@ def render_workspace_header(
 
 
 def render_kpi_strip(result: ValidationResult | None, batch_audit: BatchAuditResult | None) -> None:
-    """Render responsive metric row that wraps cleanly without truncating labels."""
+    """Render responsive metric row distinguishing clean, violating, indeterminate, and quarantined outcomes."""
     if result is None:
         return
     with st.container(horizontal=True, gap="medium"):
-        st.metric("Total Records", result.total_records, width="content")
-        st.metric("Accepted", result.accepted_count, width="content")
-        st.metric("Quarantined (Rejected)", result.rejected_count, width="content")
+        st.metric("Total Records", result.total_records, border=True, width="content")
+        st.metric("Accepted", result.accepted_count, border=True, width="content")
+        st.metric("Quarantined (Rejected)", result.rejected_count, border=True, width="content")
         if batch_audit is not None:
-            st.metric("Clean Calls", batch_audit.clean_count, width="content")
-            st.metric("Violating Calls", batch_audit.violating_count, width="content")
-            st.metric("Total Findings", batch_audit.total_findings, width="content")
-            st.metric("Eval Errors", batch_audit.total_evaluation_errors, width="content")
+            indet = count_indeterminate_calls(batch_audit)
+            clean_confirmed = max(0, batch_audit.clean_count - indet)
+            st.metric("Clean Calls", clean_confirmed, border=True, width="content")
+            st.metric("Violating Calls", batch_audit.violating_count, border=True, width="content")
+            st.metric("Indeterminate Calls", indet, border=True, width="content")
+            st.metric("Total Findings", batch_audit.total_findings, border=True, width="content")
+            st.metric("Eval Errors", batch_audit.total_evaluation_errors, border=True, width="content")
         else:
-            st.metric("Clean Calls", "-", width="content")
-            st.metric("Violating Calls", "-", width="content")
-            st.metric("Total Findings", "-", width="content")
-            st.metric("Eval Errors", "-", width="content")
+            st.metric("Clean Calls", "-", border=True, width="content")
+            st.metric("Violating Calls", "-", border=True, width="content")
+            st.metric("Indeterminate Calls", "-", border=True, width="content")
+            st.metric("Total Findings", "-", border=True, width="content")
+            st.metric("Eval Errors", "-", border=True, width="content")
 
 
 def render_chain_verification_controls(repo: AuditRepository, *, button_key: str) -> None:
@@ -133,11 +138,20 @@ def render_clean_bar_chart(
         paper_bgcolor="#FFFFFF",
         plot_bgcolor="#FFFFFF",
         font=dict(color="#334155", size=12),
-        margin=dict(t=12, b=24, l=28, r=12),
-        xaxis=dict(title=None, showgrid=False, linecolor="#E2E8F0"),
-        yaxis=dict(title=None, showgrid=True, gridcolor="#F1F5F9", zerolinecolor="#E2E8F0"),
+        margin=dict(t=10, b=28, l=32, r=12),
+        xaxis=dict(title=None, showgrid=False, linecolor="#E2E8F0", tickfont=dict(size=11)),
+        yaxis=dict(
+            title=None,
+            showgrid=True,
+            gridcolor="#F1F5F9",
+            zerolinecolor="#E2E8F0",
+            rangemode="tozero",
+        ),
     )
-    fig.update_traces(marker_line_width=0)
+    fig.update_traces(
+        marker_line_width=0,
+        hovertemplate="%{x}: %{y}<extra></extra>",
+    )
     st.plotly_chart(
         fig,
         width="stretch",

@@ -13,6 +13,7 @@ from verity.dashboard.components import (
 )
 from verity.dashboard.presenters import (
     build_audit_conversations_dataframe,
+    build_batch_outcome_counts_dataframe,
     build_evaluation_errors_dataframe,
     build_history_runs_dataframe,
     build_rule_counts_dataframe,
@@ -22,6 +23,13 @@ from verity.dashboard.presenters import (
 from verity.detection import BatchAuditResult
 from verity.ingestion.models import ValidationResult
 from verity.storage import AuditRepository, PersistAuditOutcome, StorageError
+
+_OUTCOME_CHART_COLORS = {
+    "Clean": "#15803D",
+    "Violating": "#B91C1C",
+    "Indeterminate": "#A16207",
+    "Quarantined": "#64748B",
+}
 
 _SEVERITY_CHART_COLORS = {
     "critical": "#B91C1C",
@@ -102,7 +110,18 @@ else:
             )
     else:
         st.space("small")
-        chart_grid = st.grid(2, min_column_width=320, gap="large")
+        chart_grid = st.grid(3, min_column_width=240, gap="large")
+        with chart_grid.cell():
+            outcome_df = build_batch_outcome_counts_dataframe(result, batch_audit)
+            render_clean_bar_chart(
+                outcome_df,
+                x="outcome",
+                y="count",
+                title="Outcome breakdown",
+                color_col="outcome",
+                color_map=_OUTCOME_CHART_COLORS,
+                alt="Count of Clean, Violating, Indeterminate, and Quarantined conversations",
+            )
         with chart_grid.cell():
             sev_df = build_severity_counts_dataframe(all_findings)
             render_clean_bar_chart(
@@ -132,14 +151,28 @@ else:
             conv_df,
             hide_index=True,
             column_config={
-                "findings_count": st.column_config.NumberColumn("findings", format="%d"),
-                "evaluation_errors": st.column_config.NumberColumn("eval_errors", format="%d"),
+                "outcome": st.column_config.TextColumn("Outcome", width="medium"),
+                "findings_count": st.column_config.NumberColumn("Findings", format="%d"),
+                "indeterminate_findings": st.column_config.NumberColumn("Indet.", format="%d"),
+                "evaluation_errors": st.column_config.NumberColumn("Eval errors", format="%d"),
             },
-            alt="Per-conversation audit outcomes, finding counts, and applicable policy packs",
+            alt="Per-conversation audit outcomes, indeterminate findings, and applicable policy packs",
         )
 
 st.space("medium")
-st.markdown("**Recent persisted activity & quick integrity check**")
+st.markdown("**Persisted SQLite operational state & integrity check**")
+if repo.db_path.exists():
+    try:
+        op_snap = repo.get_operational_metrics(verify_integrity=False)
+        with st.container(horizontal=True, gap="medium"):
+            st.metric("Stored Completed Calls", op_snap.completed_calls, border=True, width="content")
+            st.metric("Pending Queue Backlog", op_snap.pending_backlog, border=True, width="content")
+            st.metric("Idempotent Duplicates", op_snap.duplicate_events, border=True, width="content")
+            st.metric("Conflicting Replays", op_snap.conflicting_duplicates, border=True, width="content")
+            st.metric("Stream Worker Status", op_snap.worker_status, border=True, width="content")
+    except StorageError as exc:
+        st.warning(f"Could not read live operational metrics snapshot: {exc}")
+
 render_chain_verification_controls(repo, button_key="overview_verify_btn")
 
 if history_error:

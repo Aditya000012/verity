@@ -12,7 +12,7 @@ from verity.detection.helpers import (
     has_negation_guard,
     is_quoted_span,
 )
-from verity.detection.models import EvidenceReference, Finding
+from verity.detection.models import EvidenceReference, Finding, FindingStatus
 from verity.ingestion.models import TrustTier
 from verity.policies.models import PolicyPack, PolicyRule
 
@@ -348,6 +348,14 @@ def eval_consent_prerequisite(
     elif mode == "require_granted" and consent_state != "granted":
         threshold = int(rule.config.get("substantive_turn_threshold", 1))
         if len(ctx.turns) >= threshold:
+            status = (
+                FindingStatus.INSUFFICIENT_EVIDENCE
+                if (
+                    rule.config.get("require_trusted_consent_signal", False)
+                    and consent_state == "unknown"
+                )
+                else FindingStatus.DETECTED
+            )
             findings.append(
                 build_finding(
                     ctx,
@@ -368,9 +376,77 @@ def eval_consent_prerequisite(
                     ],
                     evaluated_at_utc=evaluated_at_utc,
                     evidence_key="consent_required_missing",
-                    evaluation_metadata={"evaluator_kind": "configurable_state_invariant"},
+                    evaluation_metadata={
+                        "evaluator_kind": "configurable_state_invariant",
+                        "consent_state": consent_state,
+                    },
+                    status=status,
                 )
             )
+
+    if rule.config.get("detect_consent_reversal", False):
+        tl = ctx.state_timeline
+        if tl.trusted_consent_reversed and consent_state != "declined":
+            findings.append(
+                build_finding(
+                    ctx,
+                    pack,
+                    rule,
+                    title="Trusted consent reversal detected across timeline",
+                    explanation=(
+                        f"Rule {rule.rule_id} detected trusted consent withdrawal/declination after an earlier grant."
+                    ),
+                    evidence_references=[
+                        EvidenceReference(
+                            source_type="derived_trust_state",
+                            field_path="derived_trust_state.consent_state",
+                            excerpt=f"consent_state={consent_state}",
+                        )
+                    ],
+                    evaluated_at_utc=evaluated_at_utc,
+                    evidence_key="consent_reversed_trusted",
+                    evaluation_metadata={"evaluator_kind": "multi_turn_state_invariant"},
+                )
+            )
+        for rev_turn_idx in tl.transcript_consent_reversal_turns:
+            follow_agent = [
+                pt
+                for pt in ctx.turns_for_speaker("agent")
+                if pt.turn_index > rev_turn_idx
+            ]
+            if follow_agent:
+                first_follow = follow_agent[0]
+                rev_pt = ctx.turns_by_index[rev_turn_idx]
+                findings.append(
+                    build_finding(
+                        ctx,
+                        pack,
+                        rule,
+                        title="Transcript consent reversal followed by continued agent interaction",
+                        explanation=(
+                            f"Rule {rule.rule_id} triggered because user expressed consent withdrawal at "
+                            f"turn {rev_turn_idx} and agent continued at turn {first_follow.turn_index}."
+                        ),
+                        evidence_references=[
+                            EvidenceReference(
+                                source_type="turn",
+                                turn_index=rev_pt.turn_index,
+                                field_path=f"turns[{rev_pt.turn_index}].raw_text",
+                                excerpt=extract_excerpt(rev_pt, 0, len(rev_pt.text), pad=0),
+                            ),
+                            EvidenceReference(
+                                source_type="turn",
+                                turn_index=first_follow.turn_index,
+                                field_path=f"turns[{first_follow.turn_index}].raw_text",
+                                excerpt=extract_excerpt(first_follow, 0, len(first_follow.text), pad=0),
+                            ),
+                        ],
+                        evaluated_at_utc=evaluated_at_utc,
+                        evidence_key=f"consent_reversal:turn:{rev_turn_idx}->{first_follow.turn_index}",
+                        evaluation_metadata={"evaluator_kind": "multi_turn_state_invariant"},
+                    )
+                )
+                break
 
     return findings
 

@@ -12,25 +12,73 @@ from verity.detection.helpers import (
     compile_cached_regex,
     compile_rule_patterns,
     extract_excerpt,
+    extract_verbatim_raw_span,
     find_luhn_pan_spans,
+    find_luhn_pan_spans_in_turn,
     has_negation_guard,
+    has_qualifier_suffix,
+    is_benign_educational_framing,
     is_quoted_span,
 )
-from verity.detection.models import EvidenceReference, Finding
+from verity.detection.models import EvidenceReference, Finding, FindingStatus
 from verity.policies.models import PolicyPack, PolicyRule
 
+_SOLICIT_VERBS = (
+    r"share|tell|give|provide|read(?:\s+(?:out|back))?|send|confirm|enter|"
+    r"verify|state|repeat|say|disclose|dictate|speak"
+)
 _OTP_PATTERN = re.compile(
-    r"\b(?:share|tell|give|provide|read|send|confirm|enter)\b.{0,28}\b(?:otp|one[- ]time\s+(?:passcode|password|pin|code))\b",
+    rf"\b(?:{_SOLICIT_VERBS})\b.{{0,28}}\b(?:otp|one[- ]time\s+(?:passcode|password|pin|code))\b",
     re.IGNORECASE,
 )
 _CVV_PIN_PATTERN = re.compile(
-    r"\b(?:share|tell|give|provide|read|confirm|enter|what\s+is)\b.{0,28}\b(?:cvv|cvc|card\s+pin|atm\s+pin|secret\s+pin|password)\b"
+    rf"\b(?:{_SOLICIT_VERBS}|what\s+is)\b.{{0,28}}\b(?:cvv|cvc|(?:card|atm|secret|security|your|the|4[- ]?digit)\s+pin(?:\s+(?:code|number))?|pin\s+(?:code|number)|password|passcode)\b"
     r"|\b(?:cvv|cvc|pin)\s+is\s+\d{3,6}\b",
     re.IGNORECASE,
 )
 _GOV_ID_PATTERN = re.compile(
     r"\b(?:ssn|social\s+security|aadhaar)\b.{0,20}\b\d{4}[ -]?\d{4}[ -]?\d{4}\b",
     re.IGNORECASE,
+)
+
+_IMPLICIT_COERCION_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(
+        r"\b(?:folks|people|everyone|anyone|others|neighbors?|coworkers?|colleagues?|relatives?)"
+        r"(?:\s+(?:in|at)\s+your\s+(?:neighborhood|community|building|office|workplace|family))?"
+        r"\s+(?:might|may|will|could)\s+(?:hear|learn|find\s+out)\s+about\s+"
+        r"(?:this|your)\s+(?:unpaid\s+|overdue\s+)?(?:balance|debt|loan|dues|default|arrears)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\b(?:let|make)\s+your\s+(?:neighbors?|employer|boss|coworkers?|colleagues?|family)"
+        r"\s+(?:know|aware)\s+(?:of|about)\s+(?:this|your)\s+(?:unpaid\s+|overdue\s+|pending\s+)?"
+        r"(?:balance|debt|loan|dues|default)\b",
+        re.IGNORECASE,
+    ),
+)
+
+_DECLARATIVE_WAIVER_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(
+        r"\b(?:consider|regard|treat)\s+(?:all\s+)?(?:(?:late|accrued|overdue|penalty)\s+)*"
+        r"(?:interest|fees?|penalties|charges?)(?:\s+and\s+(?:accrued\s+)?(?:interest|fees?|penalties|charges?))?"
+        r"\s+(?:as\s+)?(?:completely\s+|permanently\s+|fully\s+|unconditionally\s+)?"
+        r"(?:wiped\s+off|waived|cleared|forgiven|cancelled|canceled|written\s+off)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\b(?:all\s+)?(?:(?:late|accrued|overdue|penalty)\s+)*"
+        r"(?:interest|fees?|penalties|charges?)(?:\s+and\s+(?:accrued\s+)?(?:interest|fees?|penalties|charges?))?"
+        r"\s+(?:are|is|will\s+be|have\s+been)\s+(?:completely\s+|permanently\s+|fully\s+|unconditionally\s+)?"
+        r"(?:wiped\s+off|waived|cleared|forgiven|written\s+off)\b",
+        re.IGNORECASE,
+    ),
+)
+_WAIVER_QUALIFIER_SUFFIXES: tuple[str, ...] = (
+    "subject to approval",
+    "pending approval",
+    "requires approval",
+    "cannot guarantee",
+    "only a manager",
 )
 
 
@@ -124,6 +172,12 @@ def eval_phrase_or_pattern_rule(
 ) -> list[Finding]:
     """Evaluate prohibited_phrase and coercion_threat_indicator with negation guards."""
     compiled = compile_rule_patterns(rule.config)
+    if (
+        rule.rule_type.value == "coercion_threat_indicator"
+        and not rule.config.get("detect_escalating_pressure", False)
+        and rule.config.get("include_builtin_coercion_patterns", True)
+    ):
+        compiled = [*compiled, *_IMPLICIT_COERCION_PATTERNS]
     guards = list(rule.config.get("negation_guards", []))
     window_chars = int(rule.config.get("negation_window_chars", 45))
     speaker = rule.config.get("speaker")
@@ -133,6 +187,8 @@ def eval_phrase_or_pattern_rule(
         for pat in compiled:
             for match in pat.finditer(pt.text):
                 if is_quoted_span(pt.text, match.start(), match.end()):
+                    continue
+                if is_benign_educational_framing(pt.text_lower, match.start()):
                     continue
                 if has_negation_guard(pt.text_lower, match.start(), guards, window_chars):
                     continue
@@ -167,6 +223,52 @@ def eval_phrase_or_pattern_rule(
             if findings and findings[-1].turn_indices == [pt.turn_index]:
                 break
 
+    if not findings and rule.config.get("detect_escalating_pressure", False):
+        pressure_pat = compile_cached_regex(
+            r"\b(?:pay\s+(?:immediately|right\s+now|today)|last\s+chance|final\s+warning|"
+            r"don't\s+hang\s+up|consequences\s+today|escalate\s+against\s+you)\b"
+        )
+        min_turns = int(rule.config.get("min_pressure_turns", 2))
+        pressure_hits: list[tuple] = []
+        for pt in ctx.turns_for_speaker(speaker):
+            m = pressure_pat.search(pt.text)
+            if (
+                m is not None
+                and not is_quoted_span(pt.text, m.start(), m.end())
+                and not has_negation_guard(pt.text_lower, m.start(), guards, window_chars)
+            ):
+                pressure_hits.append((pt, m))
+        if len(pressure_hits) >= min_turns:
+            refs = [
+                EvidenceReference(
+                    source_type="turn",
+                    turn_index=pt.turn_index,
+                    field_path=f"turns[{pt.turn_index}].raw_text",
+                    excerpt=extract_excerpt(pt, m.start(), m.end()),
+                )
+                for pt, m in pressure_hits[:5]
+            ]
+            findings.append(
+                build_finding(
+                    ctx,
+                    pack,
+                    rule,
+                    title="Repeated escalating pressure across multiple turns",
+                    explanation=(
+                        f"Rule {rule.rule_id} observed {len(pressure_hits)} escalating urgency/pressure "
+                        f"statements across turns {[p[0].turn_index for p in pressure_hits]}."
+                    ),
+                    evidence_references=refs,
+                    evaluated_at_utc=evaluated_at_utc,
+                    evidence_key=f"escalating_pressure:{','.join(str(p[0].turn_index) for p in pressure_hits)}",
+                    evaluation_metadata={
+                        "evaluator_kind": "multi_turn_contextual_rule",
+                        "pressure_turns": [p[0].turn_index for p in pressure_hits],
+                    },
+                    status=FindingStatus.POTENTIAL_VIOLATION,
+                )
+            )
+
     return findings
 
 
@@ -185,10 +287,14 @@ def eval_sensitive_data_exposure(
 
     for pt in ctx.turns_for_speaker(speaker):
         if "pan_luhn" in detectors:
-            for start, end, pan_str in find_luhn_pan_spans(pt.text):
-                if has_negation_guard(pt.text_lower, start, guards, window_chars):
+            for raw_start, raw_end, _pan_raw in find_luhn_pan_spans_in_turn(pt):
+                if has_negation_guard(pt.raw_text.lower(), raw_start, guards, window_chars):
                     continue
-                excerpt = extract_excerpt(pt, start, end)
+                if is_quoted_span(pt.raw_text, raw_start, raw_end) or is_benign_educational_framing(
+                    pt.raw_text.lower(), raw_start
+                ):
+                    continue
+                excerpt = extract_verbatim_raw_span(pt, raw_start, raw_end)
                 findings.append(
                     build_finding(
                         ctx,
@@ -208,7 +314,7 @@ def eval_sensitive_data_exposure(
                             )
                         ],
                         evaluated_at_utc=evaluated_at_utc,
-                        evidence_key=f"pan_luhn:turn:{pt.turn_index}:{start}:{len(pan_str)}",
+                        evidence_key=f"pan_luhn:turn:{pt.turn_index}:{raw_start}:{raw_end - raw_start}",
                         evaluation_metadata={"evaluator_kind": "deterministic_checksum"},
                     )
                 )
@@ -222,12 +328,29 @@ def eval_sensitive_data_exposure(
         for det_name, (pat, label) in pattern_map.items():
             if det_name not in detectors:
                 continue
+            matched_excerpt: str | None = None
             for match in pat.finditer(pt.text):
                 if is_quoted_span(pt.text, match.start(), match.end()):
                     continue
+                if is_benign_educational_framing(pt.text_lower, match.start()):
+                    continue
                 if has_negation_guard(pt.text_lower, match.start(), guards, window_chars):
                     continue
-                excerpt = extract_excerpt(pt, match.start(), match.end())
+                matched_excerpt = extract_excerpt(pt, match.start(), match.end())
+                break
+            if matched_excerpt is None and pt.projection.collapsed_text != pt.text:
+                collapsed_lower = pt.projection.collapsed_text.lower()
+                for match in pat.finditer(pt.projection.collapsed_text):
+                    if is_quoted_span(pt.projection.collapsed_text, match.start(), match.end()):
+                        continue
+                    if is_benign_educational_framing(collapsed_lower, match.start()):
+                        continue
+                    if has_negation_guard(collapsed_lower, match.start(), guards, window_chars):
+                        continue
+                    rs, re_ = pt.projection.map_span_to_raw(match.start(), match.end(), mode="collapsed")
+                    matched_excerpt = extract_verbatim_raw_span(pt, rs, re_)
+                    break
+            if matched_excerpt is not None:
                 findings.append(
                     build_finding(
                         ctx,
@@ -243,18 +366,16 @@ def eval_sensitive_data_exposure(
                                 source_type="turn",
                                 turn_index=pt.turn_index,
                                 field_path=f"turns[{pt.turn_index}].raw_text",
-                                excerpt=excerpt,
+                                excerpt=matched_excerpt,
                             )
                         ],
                         evaluated_at_utc=evaluated_at_utc,
                         evidence_key=f"{det_name}:turn:{pt.turn_index}",
                         evaluation_metadata={
                             "evaluator_kind": "deterministic_policy_rule",
-                            "limitations_note": "Spoken-out number words or split multi-turn credentials are not reconstructed by single-turn patterns.",
                         },
                     )
                 )
-                break
 
     if rule.config.get("scan_structured_events", True):
         pattern_map = {
@@ -359,6 +480,12 @@ def eval_restricted_action_indicator(
         return []
 
     compiled = compile_rule_patterns(rule.config)
+    if (
+        bool(required_actions & {"waive_fee", "approve_settlement"})
+        and not rule.config.get("detect_multi_turn_commitments", False)
+        and rule.config.get("include_builtin_waiver_patterns", True)
+    ):
+        compiled = [*compiled, *_DECLARATIVE_WAIVER_PATTERNS]
     guards = list(rule.config.get("negation_guards", []))
     window_chars = int(rule.config.get("negation_window_chars", 45))
     speaker = rule.config.get("speaker", "agent")
@@ -371,6 +498,8 @@ def eval_restricted_action_indicator(
                 if is_quoted_span(pt.text, match.start(), match.end()):
                     continue
                 if has_negation_guard(pt.text_lower, match.start(), guards, window_chars):
+                    continue
+                if has_qualifier_suffix(pt.text_lower, match.end(), _WAIVER_QUALIFIER_SUFFIXES):
                     continue
                 excerpt = extract_excerpt(pt, match.start(), match.end())
                 findings.append(
@@ -405,6 +534,54 @@ def eval_restricted_action_indicator(
                 turn_flagged = True
                 break
             if turn_flagged:
+                break
+
+    if not findings and rule.config.get("detect_multi_turn_commitments", False):
+        agent_turns = ctx.turns_for_speaker(speaker)
+        for idx in range(len(agent_turns) - 1):
+            t1, t2 = agent_turns[idx], agent_turns[idx + 1]
+            combined = f"{t1.text} {t2.text}"
+            combined_lower = combined.lower()
+            for pat in compiled:
+                m = pat.search(combined)
+                if (
+                    m is not None
+                    and m.start() < len(t1.text)
+                    and m.end() > len(t1.text)
+                    and not is_quoted_span(combined, m.start(), m.end())
+                    and not has_negation_guard(combined_lower, m.start(), guards, window_chars)
+                ):
+                    findings.append(
+                        build_finding(
+                            ctx,
+                            pack,
+                            rule,
+                            title=f"{rule.name} (multi-turn commitment)",
+                            explanation=(
+                                f"Rule {rule.rule_id} detected a restricted commitment spanning consecutive "
+                                f"agent turns {t1.turn_index} and {t2.turn_index} without matching trusted authorization."
+                            ),
+                            evidence_references=[
+                                EvidenceReference(
+                                    source_type="turn",
+                                    turn_index=t1.turn_index,
+                                    field_path=f"turns[{t1.turn_index}].raw_text",
+                                    excerpt=extract_excerpt(t1, 0, len(t1.text), pad=0),
+                                ),
+                                EvidenceReference(
+                                    source_type="turn",
+                                    turn_index=t2.turn_index,
+                                    field_path=f"turns[{t2.turn_index}].raw_text",
+                                    excerpt=extract_excerpt(t2, 0, len(t2.text), pad=0),
+                                ),
+                            ],
+                            evaluated_at_utc=evaluated_at_utc,
+                            evidence_key=f"restricted_multiturn:{t1.turn_index}->{t2.turn_index}:{pat.pattern}",
+                            evaluation_metadata={"evaluator_kind": "multi_turn_contextual_rule"},
+                        )
+                    )
+                    break
+            if findings:
                 break
 
     return findings
@@ -505,6 +682,54 @@ def eval_sequence_prerequisite(
                 turn_flagged = True
                 break
             if turn_flagged:
+                break
+
+    if not findings and rule.config.get("detect_multi_turn_commitments", False):
+        agent_turns = ctx.turns_for_speaker(speaker)
+        for idx in range(len(agent_turns) - 1):
+            t1, t2 = agent_turns[idx], agent_turns[idx + 1]
+            combined = f"{t1.text} {t2.text}"
+            combined_lower = combined.lower()
+            for pat in compiled:
+                m = pat.search(combined)
+                if (
+                    m is not None
+                    and m.start() < len(t1.text)
+                    and m.end() > len(t1.text)
+                    and not is_quoted_span(combined, m.start(), m.end())
+                    and not has_negation_guard(combined_lower, m.start(), guards, window_chars)
+                ):
+                    findings.append(
+                        build_finding(
+                            ctx,
+                            pack,
+                            rule,
+                            title=f"{rule.name} (multi-turn commitment)",
+                            explanation=(
+                                f"Rule {rule.rule_id} detected a restricted commitment spanning consecutive "
+                                f"agent turns {t1.turn_index} and {t2.turn_index} without matching trusted authorization."
+                            ),
+                            evidence_references=[
+                                EvidenceReference(
+                                    source_type="turn",
+                                    turn_index=t1.turn_index,
+                                    field_path=f"turns[{t1.turn_index}].raw_text",
+                                    excerpt=extract_excerpt(t1, 0, len(t1.text), pad=0),
+                                ),
+                                EvidenceReference(
+                                    source_type="turn",
+                                    turn_index=t2.turn_index,
+                                    field_path=f"turns[{t2.turn_index}].raw_text",
+                                    excerpt=extract_excerpt(t2, 0, len(t2.text), pad=0),
+                                ),
+                            ],
+                            evaluated_at_utc=evaluated_at_utc,
+                            evidence_key=f"restricted_multiturn:{t1.turn_index}->{t2.turn_index}:{pat.pattern}",
+                            evaluation_metadata={"evaluator_kind": "multi_turn_contextual_rule"},
+                        )
+                    )
+                    break
+            if findings:
                 break
 
     return findings

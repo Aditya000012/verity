@@ -15,9 +15,27 @@ from verity.policies.models import RuleCategory, Severity
 
 
 class FindingStatus(StrEnum):
-    """Status of a rule finding."""
+    """Status classification of a rule finding."""
 
     DETECTED = "detected"
+    POTENTIAL_VIOLATION = "potential_violation"
+    AMBIGUOUS = "ambiguous"
+    INSUFFICIENT_EVIDENCE = "insufficient_evidence"
+
+
+class TrustedGroundingContext(BaseModel):
+    """Server/host-attested grounding facts isolated from untrusted transcript JSON."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    source_system: str = Field(default="trusted_crm_grounding", min_length=1, max_length=128)
+    attested_at_utc: datetime | None = None
+    allowed_amounts: list[float] = Field(default_factory=list)
+    allowed_fees: dict[str, float] = Field(default_factory=dict)
+    allowed_due_dates: list[str] = Field(default_factory=list)
+    allowed_terms: list[str] = Field(default_factory=list)
+    permitted_commitments: list[str] = Field(default_factory=list)
+    metadata_facts: dict[str, Any] = Field(default_factory=dict)
 
 
 class EvidenceReference(BaseModel):
@@ -94,9 +112,11 @@ class PackEvaluationSummary(BaseModel):
     policy_pack_id: str
     policy_pack_version: str
     applicable: bool
+    applicability_status: Literal["applicable", "inapplicable", "unknown_applicability"] = "applicable"
     applicability_reason: str
     rules_executed: int = Field(ge=0)
     rules_skipped: int = Field(ge=0)
+    rules_indeterminate: int = Field(default=0, ge=0)
     findings_count: int = Field(ge=0)
     error_count: int = Field(ge=0)
 
@@ -118,6 +138,42 @@ class ConversationAuditResult(BaseModel):
         "evaluation_error",
         "violations_and_errors",
     ]
+
+    @property
+    def outcome_classification(
+        self,
+    ) -> Literal[
+        "clean",
+        "confirmed_violation",
+        "potential_violation",
+        "ambiguous",
+        "insufficient_evidence",
+        "inapplicable",
+        "unprocessable",
+    ]:
+        """Fine-grained compliance classification distinguishing unknowns and partial states."""
+        if self.evaluation_errors and not self.findings:
+            return "unprocessable"
+        statuses = {f.status for f in self.findings}
+        if FindingStatus.DETECTED in statuses:
+            return "confirmed_violation"
+        if FindingStatus.POTENTIAL_VIOLATION in statuses:
+            return "potential_violation"
+        if FindingStatus.AMBIGUOUS in statuses:
+            return "ambiguous"
+        if FindingStatus.INSUFFICIENT_EVIDENCE in statuses or any(
+            p.applicability_status == "unknown_applicability" or p.rules_indeterminate > 0
+            for p in self.evaluated_packs
+        ):
+            return "insufficient_evidence"
+        if self.evaluated_packs and all(
+            (not p.applicable) and p.applicability_status == "inapplicable"
+            for p in self.evaluated_packs
+        ):
+            return "inapplicable"
+        if self.evaluation_errors:
+            return "unprocessable"
+        return "clean"
 
 
 class BatchAuditResult(BaseModel):

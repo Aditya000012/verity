@@ -82,3 +82,40 @@ class PolicyRegistry:
         if pack_ids is None:
             return self.list_packs(enabled_only=True)
         return [self.get_pack(pid) for pid in pack_ids]
+
+    def validate_registry(self, *, check_cross_pack_rule_ids: bool = True) -> None:
+        """Validate pack dependencies (existence + acyclicity) and cross-pack rule ID uniqueness."""
+        visiting: set[str] = set()
+        visited: set[str] = set()
+
+        def _visit(pid: str) -> None:
+            if pid in visited:
+                return
+            if pid in visiting:
+                raise PolicyLoadError(f"Circular pack dependency involving {pid!r}.")
+            pack = self._packs.get(pid)
+            if pack is None:
+                raise PolicyLoadError(f"Missing pack {pid!r} referenced as dependency.")
+            visiting.add(pid)
+            for dep in pack.depends_on_packs:
+                if dep not in self._packs:
+                    raise PolicyLoadError(
+                        f"Policy pack {pid!r} depends on missing pack {dep!r}."
+                    )
+                _visit(dep)
+            visiting.remove(pid)
+            visited.add(pid)
+
+        for pid in sorted(self._packs):
+            _visit(pid)
+
+        if check_cross_pack_rule_ids:
+            seen_rules: dict[str, str] = {}
+            for pid in sorted(self._packs):
+                for rule in self._packs[pid].rules:
+                    owner = seen_rules.get(rule.rule_id)
+                    if owner is not None:
+                        raise PolicyLoadError(
+                            f"Duplicate rule_id {rule.rule_id!r} across packs {owner!r} and {pid!r}."
+                        )
+                    seen_rules[rule.rule_id] = pid

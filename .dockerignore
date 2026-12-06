@@ -1,0 +1,12 @@
+.git
+.venv
+.pytest_cache
+__pycache__
+*.pyc
+build
+dist
+*.egg-info
+data/verity.db
+data/verity.db-wal
+data/verity.db-shm
+.streamlit/secrets.toml

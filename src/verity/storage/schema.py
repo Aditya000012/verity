@@ -9,7 +9,7 @@ import sqlite3
 from verity.storage.database import open_connection, run_with_write_retry, write_transaction
 from verity.storage.models import StorageSchemaError
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 4
 
 _MIGRATION_V1_STATEMENTS: tuple[str, ...] = (
     """
@@ -148,6 +148,201 @@ _MIGRATION_V1_STATEMENTS: tuple[str, ...] = (
     "CREATE INDEX IF NOT EXISTS idx_audit_events_batch_id ON audit_events(batch_id);",
 )
 
+_MIGRATION_V2_STATEMENTS: tuple[str, ...] = (
+    """
+    CREATE TABLE IF NOT EXISTS stream_checkpoints (
+        stream_id TEXT PRIMARY KEY,
+        source_name TEXT NOT NULL,
+        source_path TEXT,
+        input_mode TEXT NOT NULL CHECK (input_mode IN ('file', 'programmatic')),
+        status TEXT NOT NULL CHECK (status IN ('in_progress', 'completed', 'interrupted', 'failed')),
+        last_committed_byte_offset INTEGER NOT NULL CHECK (last_committed_byte_offset >= 0),
+        last_committed_line_number INTEGER NOT NULL CHECK (last_committed_line_number >= 0),
+        committed_prefix_sha256 TEXT NOT NULL,
+        file_size_at_commit INTEGER NOT NULL CHECK (file_size_at_commit >= 0),
+        chunks_committed INTEGER NOT NULL CHECK (chunks_committed >= 0),
+        fence_epoch INTEGER NOT NULL CHECK (fence_epoch >= 0),
+        owner_token TEXT,
+        lease_expires_at_utc TEXT,
+        last_batch_id TEXT REFERENCES ingestion_batches(batch_id) ON DELETE RESTRICT,
+        last_audit_id TEXT REFERENCES audit_runs(audit_id) ON DELETE RESTRICT,
+        stats_json TEXT NOT NULL,
+        updated_at_utc TEXT NOT NULL
+    );
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS stream_active_conversations (
+        stream_id TEXT NOT NULL REFERENCES stream_checkpoints(stream_id) ON DELETE CASCADE,
+        call_id TEXT NOT NULL,
+        state_json TEXT NOT NULL,
+        updated_at_utc TEXT NOT NULL,
+        PRIMARY KEY (stream_id, call_id)
+    );
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS stream_seen_events (
+        stream_id TEXT NOT NULL REFERENCES stream_checkpoints(stream_id) ON DELETE CASCADE,
+        call_id TEXT NOT NULL,
+        event_id TEXT NOT NULL,
+        event_kind TEXT NOT NULL,
+        payload_sha256 TEXT NOT NULL,
+        first_line_number INTEGER,
+        committed_chunk INTEGER NOT NULL CHECK (committed_chunk >= 0),
+        PRIMARY KEY (stream_id, call_id, event_id)
+    );
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS stream_closed_calls (
+        stream_id TEXT NOT NULL REFERENCES stream_checkpoints(stream_id) ON DELETE CASCADE,
+        call_id TEXT NOT NULL,
+        closed_chunk INTEGER NOT NULL CHECK (closed_chunk >= 0),
+        PRIMARY KEY (stream_id, call_id)
+    );
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_stream_checkpoints_source_path ON stream_checkpoints(source_path, updated_at_utc DESC);",
+    "CREATE INDEX IF NOT EXISTS idx_stream_seen_events_lookup ON stream_seen_events(stream_id, call_id, event_id);",
+    "CREATE INDEX IF NOT EXISTS idx_stream_closed_calls_lookup ON stream_closed_calls(stream_id, call_id);",
+)
+
+_REQUIRED_V2_TABLES: frozenset[str] = frozenset(
+    {
+        "stream_checkpoints",
+        "stream_active_conversations",
+        "stream_seen_events",
+        "stream_closed_calls",
+    }
+)
+
+_MIGRATION_V3_STATEMENTS: tuple[str, ...] = (
+    """
+    CREATE TABLE IF NOT EXISTS audit_lifecycle_runs (
+        submission_id TEXT PRIMARY KEY,
+        request_fingerprint TEXT NOT NULL,
+        source_name TEXT NOT NULL,
+        state TEXT NOT NULL CHECK (
+            state IN (
+                'received', 'validating', 'accepted', 'processing', 'evaluated',
+                'persisting', 'completed', 'completed_with_errors',
+                'failed', 'interrupted', 'recoverable'
+            )
+        ),
+        batch_id TEXT REFERENCES ingestion_batches(batch_id) ON DELETE RESTRICT,
+        audit_id TEXT REFERENCES audit_runs(audit_id) ON DELETE RESTRICT,
+        stream_id TEXT REFERENCES stream_checkpoints(stream_id) ON DELETE RESTRICT,
+        attempt_count INTEGER NOT NULL CHECK (attempt_count >= 1),
+        fence_epoch INTEGER NOT NULL CHECK (fence_epoch >= 1),
+        owner_token TEXT,
+        lease_expires_at_utc TEXT,
+        error_category TEXT,
+        error_message TEXT,
+        history_json TEXT NOT NULL,
+        created_at_utc TEXT NOT NULL,
+        updated_at_utc TEXT NOT NULL
+    );
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_lifecycle_fingerprint ON audit_lifecycle_runs(request_fingerprint);",
+    "CREATE INDEX IF NOT EXISTS idx_lifecycle_state_updated ON audit_lifecycle_runs(state, updated_at_utc DESC);",
+    "CREATE INDEX IF NOT EXISTS idx_lifecycle_audit_id ON audit_lifecycle_runs(audit_id);",
+)
+
+_REQUIRED_V3_TABLES: frozenset[str] = frozenset(
+    set(_REQUIRED_V2_TABLES) | {"audit_lifecycle_runs"}
+)
+
+_MIGRATION_V4_STATEMENTS: tuple[str, ...] = (
+    """
+    CREATE TABLE IF NOT EXISTS ingress_queue (
+        queue_id INTEGER PRIMARY KEY AUTOINCREMENT,
+        stream_id TEXT NOT NULL,
+        call_id TEXT NOT NULL,
+        event_id TEXT NOT NULL,
+        source_channel TEXT NOT NULL,
+        contract_version TEXT NOT NULL,
+        payload_sha256 TEXT NOT NULL,
+        raw_event_json TEXT NOT NULL,
+        provenance_tier TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (
+            status IN ('pending', 'processing', 'retry_wait', 'processed', 'quarantined', 'dead_letter')
+        ),
+        attempts INTEGER NOT NULL CHECK (attempts >= 0),
+        max_attempts INTEGER NOT NULL CHECK (max_attempts >= 1),
+        next_attempt_at_utc TEXT NOT NULL,
+        lease_owner_token TEXT,
+        lease_expires_at_utc TEXT,
+        last_error_category TEXT,
+        last_error_message TEXT,
+        received_at_utc TEXT NOT NULL,
+        updated_at_utc TEXT NOT NULL,
+        audit_id TEXT REFERENCES audit_runs(audit_id) ON DELETE RESTRICT,
+        UNIQUE (stream_id, call_id, event_id)
+    );
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS call_trace_lifecycle (
+        call_id TEXT PRIMARY KEY,
+        stream_id TEXT NOT NULL,
+        source_channel TEXT NOT NULL,
+        current_stage TEXT NOT NULL CHECK (
+            current_stage IN (
+                'received', 'provenance_validated', 'event_persisted',
+                'reconstructing', 'applicability_resolved', 'evaluating',
+                'findings_generated', 'persisted', 'completed',
+                'completed_with_errors', 'rejected', 'failed',
+                'incomplete_open', 'recovered'
+            )
+        ),
+        terminal_status TEXT,
+        received_at_utc TEXT NOT NULL,
+        completed_at_utc TEXT,
+        first_event_id TEXT,
+        last_event_id TEXT,
+        event_ids_json TEXT NOT NULL,
+        retry_count INTEGER NOT NULL CHECK (retry_count >= 0),
+        duplicate_count INTEGER NOT NULL CHECK (duplicate_count >= 0),
+        conflicting_duplicate_count INTEGER NOT NULL CHECK (conflicting_duplicate_count >= 0),
+        provenance_tier TEXT NOT NULL,
+        applicable_packs_json TEXT NOT NULL,
+        inapplicable_packs_json TEXT NOT NULL,
+        batch_id TEXT REFERENCES ingestion_batches(batch_id) ON DELETE RESTRICT,
+        audit_id TEXT REFERENCES audit_runs(audit_id) ON DELETE RESTRICT,
+        finding_ids_json TEXT NOT NULL,
+        failure_category TEXT,
+        failure_reason TEXT,
+        stage_history_json TEXT NOT NULL,
+        updated_at_utc TEXT NOT NULL
+    );
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS worker_state (
+        worker_id TEXT PRIMARY KEY,
+        stream_id TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (
+            status IN ('starting', 'running', 'stopping', 'stopped', 'recovering', 'failed', 'degraded')
+        ),
+        owner_token TEXT,
+        heartbeat_at_utc TEXT NOT NULL,
+        last_checkpoint_at_utc TEXT,
+        batches_committed INTEGER NOT NULL CHECK (batches_committed >= 0),
+        events_processed INTEGER NOT NULL CHECK (events_processed >= 0),
+        calls_completed INTEGER NOT NULL CHECK (calls_completed >= 0),
+        retries_total INTEGER NOT NULL CHECK (retries_total >= 0),
+        failures_total INTEGER NOT NULL CHECK (failures_total >= 0),
+        last_error TEXT,
+        started_at_utc TEXT NOT NULL,
+        updated_at_utc TEXT NOT NULL
+    );
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_ingress_status_due ON ingress_queue(stream_id, status, next_attempt_at_utc, queue_id);",
+    "CREATE INDEX IF NOT EXISTS idx_ingress_call ON ingress_queue(call_id, queue_id);",
+    "CREATE INDEX IF NOT EXISTS idx_call_trace_stage ON call_trace_lifecycle(current_stage, updated_at_utc DESC);",
+    "CREATE INDEX IF NOT EXISTS idx_call_trace_audit ON call_trace_lifecycle(audit_id);",
+    "CREATE INDEX IF NOT EXISTS idx_worker_state_updated ON worker_state(updated_at_utc DESC);",
+)
+
+_REQUIRED_V4_TABLES: frozenset[str] = frozenset(
+    set(_REQUIRED_V3_TABLES) | {"ingress_queue", "call_trace_lifecycle", "worker_state"}
+)
+
 
 _REQUIRED_V1_TABLES: frozenset[str] = frozenset(
     {
@@ -186,6 +381,36 @@ def _apply_v1(conn: sqlite3.Connection) -> None:
     )
 
 
+def _apply_v2(conn: sqlite3.Connection) -> None:
+    for stmt in _MIGRATION_V2_STATEMENTS:
+        conn.execute(stmt)
+    now_utc = datetime.now(timezone.utc).isoformat()
+    conn.execute(
+        "INSERT INTO schema_migrations (version, name, applied_at_utc) VALUES (?, ?, ?);",
+        (2, "streaming_checkpoints_and_recovery", now_utc),
+    )
+
+
+def _apply_v3(conn: sqlite3.Connection) -> None:
+    for stmt in _MIGRATION_V3_STATEMENTS:
+        conn.execute(stmt)
+    now_utc = datetime.now(timezone.utc).isoformat()
+    conn.execute(
+        "INSERT INTO schema_migrations (version, name, applied_at_utc) VALUES (?, ?, ?);",
+        (3, "audit_lifecycle_state_and_idempotency", now_utc),
+    )
+
+
+def _apply_v4(conn: sqlite3.Connection) -> None:
+    for stmt in _MIGRATION_V4_STATEMENTS:
+        conn.execute(stmt)
+    now_utc = datetime.now(timezone.utc).isoformat()
+    conn.execute(
+        "INSERT INTO schema_migrations (version, name, applied_at_utc) VALUES (?, ?, ?);",
+        (4, "durable_ingress_queue_call_traceability_and_worker_state", now_utc),
+    )
+
+
 def get_schema_version(conn: sqlite3.Connection) -> int:
     """Return the highest applied migration version, or 0 if uninitialized."""
     row = conn.execute(
@@ -216,7 +441,10 @@ def initialize_database(db_path: Path) -> int:
                         + ", ".join(sorted(non_migration_tables))
                     )
                 _apply_v1(conn)
-                return 1
+                _apply_v2(conn)
+                _apply_v3(conn)
+                _apply_v4(conn)
+                return SCHEMA_VERSION
 
             missing_tables = _REQUIRED_V1_TABLES - existing_tables
             if missing_tables:
@@ -230,6 +458,37 @@ def initialize_database(db_path: Path) -> int:
                 raise StorageSchemaError(
                     "Inconsistent database schema: missing append-only triggers: "
                     + ", ".join(sorted(missing_triggers))
+                )
+            if current == 1:
+                _apply_v2(conn)
+                _apply_v3(conn)
+                _apply_v4(conn)
+                return SCHEMA_VERSION
+            if current == 2:
+                missing_v2 = _REQUIRED_V2_TABLES - existing_tables
+                if missing_v2:
+                    raise StorageSchemaError(
+                        "Inconsistent database schema: missing required streaming tables: "
+                        + ", ".join(sorted(missing_v2))
+                    )
+                _apply_v3(conn)
+                _apply_v4(conn)
+                return SCHEMA_VERSION
+            if current == 3:
+                missing_v3 = _REQUIRED_V3_TABLES - existing_tables
+                if missing_v3:
+                    raise StorageSchemaError(
+                        "Inconsistent database schema: missing required lifecycle/streaming tables: "
+                        + ", ".join(sorted(missing_v3))
+                    )
+                _apply_v4(conn)
+                return SCHEMA_VERSION
+
+            missing_v4 = _REQUIRED_V4_TABLES - existing_tables
+            if missing_v4:
+                raise StorageSchemaError(
+                    "Inconsistent database schema: missing required queue/traceability tables: "
+                    + ", ".join(sorted(missing_v4))
                 )
             return current
 

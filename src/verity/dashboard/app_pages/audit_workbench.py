@@ -5,7 +5,11 @@ from __future__ import annotations
 import streamlit as st
 
 from verity.dashboard.components import render_workspace_header
-from verity.dashboard.presenters import build_accepted_dataframe, build_rejected_dataframe
+from verity.dashboard.presenters import (
+    build_accepted_dataframe,
+    build_rejected_dataframe,
+    count_indeterminate_calls,
+)
 from verity.detection import BatchAuditResult
 from verity.ingestion.models import ValidationResult
 
@@ -48,9 +52,12 @@ else:
             icon=":material/play_circle:",
         )
     else:
+        indet = count_indeterminate_calls(batch_audit)
+        clean_only = max(0, batch_audit.clean_count - indet)
         st.success(
-            f"Evaluated as `{batch_audit.audit_id}`: {batch_audit.clean_count} clean, "
-            f"{batch_audit.violating_count} violating, {batch_audit.total_findings} findings, "
+            f"Evaluated as `{batch_audit.audit_id}`: {clean_only} clean, "
+            f"{batch_audit.violating_count} violating, {indet} indeterminate, "
+            f"{batch_audit.total_findings} findings, "
             f"{batch_audit.total_evaluation_errors} evaluation errors.",
             icon=":material/check_circle:",
         )

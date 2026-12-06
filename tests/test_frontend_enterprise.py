@@ -269,3 +269,43 @@ def test_policy_explorer_and_empty_error_states_do_not_crash(monkeypatch, tmp_pa
     at_err = AppTest.from_file(str(APP_PATH), default_timeout=20).run()
     assert not at_err.exception
     assert len(at_err.error) >= 1
+
+
+def test_holdout_v2_and_call_trace_inspector_pages(monkeypatch, tmp_path: Path) -> None:
+    from verity.integrations import VoiceIngestionGateway, build_sample_voice_call_events
+    from verity.storage import AuditRepository
+    from verity.streaming import ContinuousAuditWorker, StreamResourceLimits
+
+    db_path = tmp_path / "ui_trace.db"
+    monkeypatch.setenv("VERITY_DB_PATH", str(db_path))
+
+    repo = AuditRepository(db_path)
+    gw = VoiceIngestionGateway(repo, stream_id="ui_stream")
+    for ev in build_sample_voice_call_events("ui_call_trace_1", violating=True):
+        gw.submit_payload(ev)
+
+    reg = PolicyRegistry(PACKS_DIR)
+    packs = reg.resolve_packs()
+    w = ContinuousAuditWorker(
+        repo,
+        packs,
+        stream_id="ui_stream",
+        limits=StreamResourceLimits(batch_size=10),
+    )
+    w.start(background=False)
+    w.process_once()
+    w.stop(graceful=True)
+
+    at = AppTest.from_file(str(APP_PATH), default_timeout=25).run()
+    at.switch_page("app_pages/audit_integrity.py").run()
+    assert not at.exception
+    assert any("call_trace_lifecycle" in m.value for m in at.markdown)
+    assert any(sb.key == "integrity_selected_call_trace_id" for sb in at.selectbox)
+
+    at.switch_page("app_pages/evaluation_lab.py").run()
+    assert not at.exception
+    at.segmented_control(key="eval_lab_split").set_value("holdout_second_v2").run()
+    assert not at.exception
+    metrics_map = {m.label: m.value for m in at.metric}
+    assert metrics_map["Total Cases"] == "18"
+    assert len(at.warning) >= 1

@@ -8,6 +8,8 @@ from verity.config import Settings
 from verity.dashboard.components import render_chain_verification_controls, render_workspace_header
 from verity.dashboard.presenters import (
     build_audit_events_dataframe,
+    build_call_trace_steps_dataframe,
+    build_call_traces_dataframe,
     build_findings_dataframe,
     build_history_runs_dataframe,
     build_stored_conversations_dataframe,
@@ -147,3 +149,43 @@ else:
                             st.code(ex, language="text")
                     with st.expander("Stored evidence references", expanded=False):
                         st.json([ref.model_dump(mode="json") for ref in sf.evidence_references])
+
+    st.space("medium")
+    st.markdown("**10-stage streaming call traceability (`call_trace_lifecycle`)**")
+    try:
+        call_traces = repo.list_call_traces(limit=50)
+    except StorageError as exc:
+        st.error(f"Could not query call traceability records: {exc}")
+        call_traces = []
+
+    if not call_traces:
+        st.caption(
+            "No streaming or HTTP call lifecycle traces recorded in this database yet. "
+            "Submit events via `verity --serve-http` or `ContinuousAuditWorker` to populate 10-stage timelines."
+        )
+    else:
+        st.dataframe(
+            build_call_traces_dataframe(call_traces),
+            hide_index=True,
+            alt="Persisted 10-stage call traceability lifecycle records ordered by update time",
+        )
+        selected_cid = st.selectbox(
+            "Inspect stage timeline for call",
+            options=[tr.call_id for tr in call_traces],
+            format_func=lambda cid: next(
+                f"{tr.call_id} — {tr.current_stage.value} (findings={len(tr.finding_ids)}, conflicts={tr.conflicting_duplicate_count})"
+                for tr in call_traces
+                if tr.call_id == cid
+            ),
+            key="integrity_selected_call_trace_id",
+        )
+        chosen_trace = next(tr for tr in call_traces if tr.call_id == selected_cid)
+        st.caption(
+            f"Stream: `{chosen_trace.stream_id}` · Channel: `{chosen_trace.source_channel}` · "
+            f"Provenance: `{chosen_trace.provenance_tier}` · Audit ID: `{chosen_trace.audit_id or 'pending'}`"
+        )
+        st.dataframe(
+            build_call_trace_steps_dataframe(chosen_trace),
+            hide_index=True,
+            alt="Ordered chronological stage transition steps for the selected call",
+        )

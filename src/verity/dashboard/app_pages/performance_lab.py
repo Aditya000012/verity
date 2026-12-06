@@ -85,9 +85,10 @@ def _render_report_view(report: BenchmarkReport, *, provenance_note: str) -> Non
 
 
 st.warning(
-    "Measured Phase 4 baseline (`seed=42`, `batch_size=1000`): **100,000 conversations completed end-to-end in "
-    "353.81 seconds (~5.9 minutes)** (`282.64 conv/s`). The 100k workload does **not** complete within three minutes; "
-    "run large `10,000–100,000` workloads via CLI and keep interactive UI benchmarks small (`<= 1,000`).",
+    "Measured baseline (`seed=42`, `batch_size=500`, `verity --benchmark --size 100000 --with-concurrency`): "
+    "**100,000 conversations completed end-to-end in 437.31 seconds (~7.3 minutes)** (`228.67 conv/s`, "
+    "`218,068` findings, `377.9 MB` / `360.4 MiB` DB, `132.4 MiB` peak RSS). The 100k workload does **not** complete within "
+    "three minutes; run large `10,000–100,000` workloads via CLI and keep interactive UI benchmarks small (`<= 1,000`).",
     title="Measured 100k scalability disclosure",
     icon=":material/timer:",
 )

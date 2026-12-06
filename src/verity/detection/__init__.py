@@ -15,6 +15,7 @@ from verity.detection.models import (
     FindingStatus,
     PackEvaluationSummary,
     RuleExecutionError,
+    TrustedGroundingContext,
     build_deterministic_finding_id,
 )
 
@@ -30,6 +31,7 @@ __all__ = [
     "PreparedTurn",
     "RuleEvaluator",
     "RuleExecutionError",
+    "TrustedGroundingContext",
     "audit_batch",
     "audit_conversation",
     "build_deterministic_finding_id",

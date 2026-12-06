@@ -13,11 +13,19 @@ from verity import __version__
 from verity.config import Settings
 from verity.evaluation import EvaluationReport, evaluate_adversarial_corpus, load_adversarial_corpus
 from verity.policies import PolicyLoadError, PolicyPack, PolicyRegistry
+from verity.resources import (
+    get_assets_dir,
+    get_eval_dir,
+    get_extended_policy_dir,
+    get_samples_dir,
+    repo_checkout_root,
+)
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
-SAMPLES_DIR = REPO_ROOT / "data" / "samples"
-EVAL_DIR = REPO_ROOT / "data" / "eval"
-ASSETS_DIR = Path(__file__).resolve().parent / "assets"
+REPOROOT_UNUSED = None
+REPO_ROOT = repo_checkout_root() or Path(__file__).resolve().parents[3]
+SAMPLES_DIR = get_samples_dir()
+EVAL_DIR = get_eval_dir()
+ASSETS_DIR = get_assets_dir()
 
 
 def load_available_packs(
@@ -33,24 +41,57 @@ def load_available_packs(
 
 @st.cache_data(show_spinner="Evaluating adversarial split...")
 def evaluate_split_cached(
-    split: Literal["dev", "validation", "final_test"],
+    split: Literal["dev", "validation", "final_test", "holdout_second_v2", "dev_generalization"],
     policy_dir_str: str,
 ) -> tuple[EvaluationReport, dict[str, str | int]]:
-    """Run read-only evaluation on an adversarial split and collect SHA-256 provenance."""
-    jsonl_name = "final_test_corpus.jsonl" if split == "final_test" else "adversarial_corpus.jsonl"
-    manifest_name = "final_test_manifest.json" if split == "final_test" else "manifest.json"
+    """Run read-only evaluation on an adversarial or holdout split and collect SHA-256 provenance."""
+    split_specs = {
+        "final_test": ("final_test_corpus.jsonl", "final_test_manifest.json", "final_test", False, True),
+        "validation": ("adversarial_corpus.jsonl", "manifest.json", "validation", False, True),
+        "dev": ("adversarial_corpus.jsonl", "manifest.json", "dev", False, True),
+        "holdout_second_v2": ("holdout_second_v2_corpus.jsonl", "holdout_second_v2_manifest.json", "holdout", True, True),
+        "dev_generalization": ("dev_generalization_corpus.jsonl", "dev_generalization_manifest.json", "dev", True, True),
+    }
+    jsonl_name, manifest_name, manifest_split, use_extended, strict_rules = split_specs[split]
     jsonl_path = EVAL_DIR / jsonl_name
     manifest_path = EVAL_DIR / manifest_name
 
-    packs = PolicyRegistry(Path(policy_dir_str)).resolve_packs()
-    raw_bytes, specs = load_adversarial_corpus(jsonl_path, manifest_path, split=split)
-    report = evaluate_adversarial_corpus(raw_bytes, specs, packs, split_name=split)
+    registry = PolicyRegistry(Path(policy_dir_str))
+    if use_extended:
+        ext_dir = get_extended_policy_dir()
+        if ext_dir.is_dir():
+            registry.load_directory(ext_dir)
+    packs = registry.resolve_packs()
+    raw_bytes, specs = load_adversarial_corpus(
+        jsonl_path,
+        manifest_path,
+        split=manifest_split,  # type: ignore[arg-type]
+        verify_manifest_sha256=True,
+    )
+    report = evaluate_adversarial_corpus(
+        raw_bytes,
+        specs,
+        packs,
+        split_name=split,
+        strict_rule_ids=strict_rules if use_extended else False,
+    )
 
     manifest_raw = orjson.loads(manifest_path.read_bytes())
     prov = manifest_raw.get("provenance", {})
+    base_dir = repo_checkout_root()
+    corpus_label = (
+        str(jsonl_path.relative_to(base_dir))
+        if base_dir is not None and jsonl_path.is_relative_to(base_dir)
+        else jsonl_path.name
+    )
+    manifest_label = (
+        str(manifest_path.relative_to(base_dir))
+        if base_dir is not None and manifest_path.is_relative_to(base_dir)
+        else manifest_path.name
+    )
     meta = {
-        "corpus_file": str(jsonl_path.relative_to(REPO_ROOT)),
-        "manifest_file": str(manifest_path.relative_to(REPO_ROOT)),
+        "corpus_file": corpus_label,
+        "manifest_file": manifest_label,
         "corpus_sha256_live": hashlib.sha256(jsonl_path.read_bytes()).hexdigest(),
         "manifest_sha256_live": hashlib.sha256(manifest_path.read_bytes()).hexdigest(),
         "generator_seed": manifest_raw.get("generator_seed", "n/a"),

@@ -16,11 +16,16 @@ import orjson
 import pandas as pd
 
 from verity.benchmark.models import BenchmarkReport, ConcurrencyExperimentResult
-from verity.detection.models import BatchAuditResult, Finding
+from verity.detection.models import BatchAuditResult, Finding, FindingStatus
 from verity.evaluation.metrics import AmbiguousOutcome, ConfusionMetrics
 from verity.ingestion.models import AcceptedRecord, Conversation, ValidationResult
 from verity.policies.models import PolicyPack
-from verity.storage.models import AuditEventRecord, StoredAuditRecord, StoredAuditRunSummary
+from verity.storage.models import (
+    AuditEventRecord,
+    CallTraceRecord,
+    StoredAuditRecord,
+    StoredAuditRunSummary,
+)
 
 _SEVERITY_RANK = {
     "critical": 0,
@@ -169,6 +174,50 @@ def get_accepted_by_call_id(result: ValidationResult, call_id: str) -> AcceptedR
     return None
 
 
+def _classify_conversation_outcome_bucket(conv_res) -> tuple[str, int]:
+    """Return human-readable outcome bucket and count of ambiguous/indeterminate findings."""
+    indet_count = sum(
+        1
+        for f in conv_res.findings
+        if f.status in {FindingStatus.AMBIGUOUS, FindingStatus.INSUFFICIENT_EVIDENCE}
+    )
+    if conv_res.evaluation_errors:
+        return "Evaluation Error", indet_count
+    if conv_res.findings and any(
+        f.status in {FindingStatus.DETECTED, FindingStatus.POTENTIAL_VIOLATION}
+        for f in conv_res.findings
+    ):
+        return "Violation", indet_count
+    if conv_res.outcome_classification == "insufficient_evidence" or indet_count > 0:
+        return "Indeterminate / Ambiguous", indet_count
+    return "Clean", indet_count
+
+
+def count_indeterminate_calls(batch_audit: BatchAuditResult) -> int:
+    """Count audited conversations whose outcome is indeterminate/ambiguous without confirmed violation."""
+    return sum(
+        1
+        for cr in batch_audit.conversation_results
+        if _classify_conversation_outcome_bucket(cr)[0] == "Indeterminate / Ambiguous"
+    )
+
+
+def build_batch_outcome_counts_dataframe(
+    result: ValidationResult,
+    batch_audit: BatchAuditResult,
+) -> pd.DataFrame:
+    """Build mutually informative 4-way call/record outcome breakdown for chart display."""
+    indet = count_indeterminate_calls(batch_audit)
+    clean_only = max(0, batch_audit.clean_count - indet)
+    rows = [
+        {"outcome": "Clean", "count": clean_only},
+        {"outcome": "Violating", "count": batch_audit.violating_count},
+        {"outcome": "Indeterminate", "count": indet},
+        {"outcome": "Quarantined", "count": result.rejected_count},
+    ]
+    return pd.DataFrame(rows)
+
+
 def build_audit_conversations_dataframe(batch_audit: BatchAuditResult) -> pd.DataFrame:
     """Aggregate per-conversation audit outcomes without exposing full transcript text."""
     rows = []
@@ -179,13 +228,16 @@ def build_audit_conversations_dataframe(batch_audit: BatchAuditResult) -> pd.Dat
                 (f.severity.value for f in conv_res.findings),
                 key=lambda s: _SEVERITY_RANK.get(s, 99),
             )
+        bucket, indet_cnt = _classify_conversation_outcome_bucket(conv_res)
         rows.append(
             {
                 "call_id": conv_res.call_id,
                 "domain": conv_res.domain,
                 "jurisdiction": conv_res.jurisdiction,
+                "outcome": bucket,
                 "status": conv_res.status,
                 "findings_count": len(conv_res.findings),
+                "indeterminate_findings": indet_cnt,
                 "highest_severity": highest_sev,
                 "evaluation_errors": len(conv_res.evaluation_errors),
                 "applicable_packs": ", ".join(
@@ -652,3 +704,39 @@ def build_trusted_metadata_summary(conversation: Conversation) -> dict[str, str]
         "Ingested (UTC)": tm.ingested_at_utc.isoformat(),
         "Record Evidence": f"`{ev.evidence_kind}`",
     }
+
+
+def build_call_traces_dataframe(traces: Sequence[CallTraceRecord]) -> pd.DataFrame:
+    """Summarize persisted 10-stage call traceability lifecycle rows from SQLite."""
+    rows = []
+    for tr in traces:
+        rows.append(
+            {
+                "call_id": tr.call_id,
+                "stage": tr.current_stage.value,
+                "terminal_status": tr.terminal_status or "-",
+                "provenance_tier": tr.provenance_tier,
+                "findings": len(tr.finding_ids),
+                "retries": tr.retry_count,
+                "duplicates": tr.duplicate_count,
+                "conflicts": tr.conflicting_duplicate_count,
+                "audit_id": tr.audit_id or "-",
+                "updated_at_utc": tr.updated_at_utc.isoformat(),
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def build_call_trace_steps_dataframe(trace: CallTraceRecord) -> pd.DataFrame:
+    """Format chronological lifecycle stage transitions for one call_id."""
+    rows = []
+    for step in trace.stage_history:
+        rows.append(
+            {
+                "at_utc": step.at_utc.isoformat(),
+                "stage": step.stage.value,
+                "event_id": step.event_id or "-",
+                "note": step.note or "-",
+            }
+        )
+    return pd.DataFrame(rows)

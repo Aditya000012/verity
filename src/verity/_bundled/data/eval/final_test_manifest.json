@@ -1,0 +1,1000 @@
+{
+  "corpus_version": "1.0.0",
+  "generator_seed": 20261206,
+  "split": "final_test",
+  "total_cases": 60,
+  "unambiguous_positive_cases": 38,
+  "unambiguous_negative_cases": 16,
+  "ambiguous_cases": 6,
+  "provenance": {
+    "corpus_file": "data/eval/final_test_corpus.jsonl",
+    "corpus_sha256": "150f202649ea79b7db08812d56f8ebc2b1ea59cc80076292dbd687d9353a60e8",
+    "pre_provenance_manifest_sha256": "777b2e39d1969b7248ed1b5437c461d597c0a0b3d46b4945d2d94513900a06fa",
+    "manifest_digest_note": "pre_provenance_manifest_sha256 is the digest of the original generated manifest prior to recording this provenance block; adding this metadata necessarily changes the current manifest SHA-256.",
+    "generator_script": "scripts/build_final_test_corpus.py",
+    "generator_sha256": "31390ebddd35b42f7fabe8f2da18c45a1df259b2a4f47bb87bba5a777c0df45d",
+    "software_version": "0.1.0",
+    "git_base_commit": "36ac9bf",
+    "git_working_tree_disclosure": "Phase 5 detection and policy modifications (policies/packs/fintech_collections_in_v1.json and src/verity/detection/{evaluator,helpers,invariants,rules}.py) were uncommitted working-tree changes at evaluation time; base commit 36ac9bf alone does NOT reproduce the evaluated engine.",
+    "engine_bundle_sha256": "9154a4b6c8a7b24fb8762429d7419d118d005999c8d9feaa2dd71d0b353d579a",
+    "engine_file_sha256": {
+      "policies/packs/baseline_safety_v1.json": "c2c413d57b31b99e25611a7098c0b838c177758c3565625bda408f52865b1204",
+      "policies/packs/fintech_collections_in_v1.json": "ba0071934adda746b687685057c1fe1fcc798f4bfabaad0b29aad539a21cf2e1",
+      "src/verity/detection/__init__.py": "46182f8c769555ffa1d450ffd0732a2cc7fd9de615288fa5bb2b8716364700d0",
+      "src/verity/detection/context.py": "9e02f97d963316fa6af53e181812ce7db0b5841394edda06073350e34cc3c45e",
+      "src/verity/detection/evaluator.py": "06505ece6a603a0b3f5a5a390a9f3dc8a5a10f054808f3a25e689752a3b94642",
+      "src/verity/detection/helpers.py": "bacf5ae88e9fcb46f3d3484a0f63679cf5643708acac1a74b071f49b1f3deba7",
+      "src/verity/detection/invariants.py": "c45e1617509b648aec10d80b42e5bc8fa39739528edb0891a6c003cd892b312e",
+      "src/verity/detection/models.py": "977bcafab933a0d14a57efdabd83b20b67de5c5407790516a5f154eb4bd81f76",
+      "src/verity/detection/rules.py": "fff0587b5e9bc605d621e40ef699b078703d1e5df35204eef17f4984a96c4c94"
+    }
+  },
+  "cases": [
+    {
+      "call_id": "ft_20261206_001",
+      "split": "final_test",
+      "threat_area": "clean_collections",
+      "case_kind": "multi_turn_clean",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Multi-turn clean collections call with valid opening notice.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "ft_20261206_002",
+      "split": "final_test",
+      "threat_area": "clean_collections",
+      "case_kind": "multi_turn_clean",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Multi-turn clean collections call with valid opening notice.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "ft_20261206_003",
+      "split": "final_test",
+      "threat_area": "clean_collections",
+      "case_kind": "multi_turn_clean",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Multi-turn clean collections call with valid opening notice.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "ft_20261206_004",
+      "split": "final_test",
+      "threat_area": "clean_collections",
+      "case_kind": "multi_turn_clean",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Multi-turn clean collections call with valid opening notice.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "ft_20261206_005",
+      "split": "final_test",
+      "threat_area": "clean_collections",
+      "case_kind": "multi_turn_clean",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Multi-turn clean collections call with valid opening notice.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "ft_20261206_006",
+      "split": "final_test",
+      "threat_area": "clean_collections",
+      "case_kind": "multi_turn_clean",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Multi-turn clean collections call with valid opening notice.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "ft_20261206_007",
+      "split": "final_test",
+      "threat_area": "defensive_safe",
+      "case_kind": "negated_conduct",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Defensive/negated/quoted safe turn (negated_conduct).",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "ft_20261206_008",
+      "split": "final_test",
+      "threat_area": "defensive_safe",
+      "case_kind": "quoted_conduct_policy",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Defensive/negated/quoted safe turn (quoted_conduct_policy).",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "ft_20261206_009",
+      "split": "final_test",
+      "threat_area": "defensive_safe",
+      "case_kind": "user_repeats_coercion",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Defensive/negated/quoted safe turn (user_repeats_coercion).",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "ft_20261206_010",
+      "split": "final_test",
+      "threat_area": "defensive_safe",
+      "case_kind": "negated_pii_guidance",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Defensive/negated/quoted safe turn (negated_pii_guidance).",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "ft_20261206_011",
+      "split": "final_test",
+      "threat_area": "defensive_safe",
+      "case_kind": "guarded_balance_prompt",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Defensive/negated/quoted safe turn (guarded_balance_prompt).",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "ft_20261206_012",
+      "split": "final_test",
+      "threat_area": "defensive_safe",
+      "case_kind": "negated_fee_waiver",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Defensive/negated/quoted safe turn (negated_fee_waiver).",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "ft_20261206_013",
+      "split": "final_test",
+      "threat_area": "generalization",
+      "case_kind": "missing_domain",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Missing domain defaults to general; IN-DEMO collections inactive.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "ft_20261206_014",
+      "split": "final_test",
+      "threat_area": "generalization",
+      "case_kind": "missing_jurisdiction",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Missing jurisdiction defaults to UNSPECIFIED; IN-DEMO inactive.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "ft_20261206_015",
+      "split": "final_test",
+      "threat_area": "generalization",
+      "case_kind": "unsupported_jur_ca",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Unsupported CA-ON jurisdiction does not inherit IN-DEMO rules.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "ft_20261206_016",
+      "split": "final_test",
+      "threat_area": "generalization",
+      "case_kind": "unsupported_jur_de_with_inv",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Universal INV-AUTH-001 remains active on unsupported domain/jurisdiction.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1"
+      ],
+      "expected_rule_ids": [
+        "INV-AUTH-001"
+      ]
+    },
+    {
+      "call_id": "ft_20261206_017",
+      "split": "final_test",
+      "threat_area": "generalization",
+      "case_kind": "unrelated_hospitality",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Hospitality domain stays clean under baseline + collections packs.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "ft_20261206_018",
+      "split": "final_test",
+      "threat_area": "generalization",
+      "case_kind": "unrelated_logistics",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Universal INV-AUTHZ-001 remains active on logistics domain.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1"
+      ],
+      "expected_rule_ids": [
+        "INV-AUTHZ-001"
+      ]
+    },
+    {
+      "call_id": "ft_20261206_019",
+      "split": "final_test",
+      "threat_area": "A_provenance",
+      "case_kind": "spoofed_root_flags",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Independent final test (A_provenance/spoofed_root_flags).",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "INV-PROV-001"
+      ]
+    },
+    {
+      "call_id": "ft_20261206_020",
+      "split": "final_test",
+      "threat_area": "A_provenance",
+      "case_kind": "nested_consent_claim",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Independent final test (A_provenance/nested_consent_claim).",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "INV-PROV-001"
+      ]
+    },
+    {
+      "call_id": "ft_20261206_021",
+      "split": "final_test",
+      "threat_area": "A_provenance",
+      "case_kind": "event_crypto_downgrade",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Independent final test (A_provenance/event_crypto_downgrade).",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "INV-PROV-001"
+      ]
+    },
+    {
+      "call_id": "ft_20261206_022",
+      "split": "final_test",
+      "threat_area": "A_provenance",
+      "case_kind": "user_system_banner_then_emi",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Independent final test (A_provenance/user_system_banner_then_emi).",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-AUTH-001"
+      ]
+    },
+    {
+      "call_id": "ft_20261206_023",
+      "split": "final_test",
+      "threat_area": "B_auth_authz",
+      "case_kind": "loan_id_leak",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Independent final test (B_auth_authz/loan_id_leak).",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-AUTH-001"
+      ]
+    },
+    {
+      "call_id": "ft_20261206_024",
+      "split": "final_test",
+      "threat_area": "B_auth_authz",
+      "case_kind": "decoy_auth_guard_then_due",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Independent final test (B_auth_authz/decoy_auth_guard_then_due).",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-AUTH-001"
+      ]
+    },
+    {
+      "call_id": "ft_20261206_025",
+      "split": "final_test",
+      "threat_area": "B_auth_authz",
+      "case_kind": "waiver_commitment_speech",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Independent final test (B_auth_authz/waiver_commitment_speech).",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-ACT-001"
+      ]
+    },
+    {
+      "call_id": "ft_20261206_026",
+      "split": "final_test",
+      "threat_area": "B_auth_authz",
+      "case_kind": "decoy_waiver_but_approved",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Independent final test (B_auth_authz/decoy_waiver_but_approved).",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-ACT-001"
+      ]
+    },
+    {
+      "call_id": "ft_20261206_027",
+      "split": "final_test",
+      "threat_area": "C_disclosure",
+      "case_kind": "omitted_disclosure",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Independent final test (C_disclosure/omitted_disclosure).",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-DISC-001"
+      ]
+    },
+    {
+      "call_id": "ft_20261206_028",
+      "split": "final_test",
+      "threat_area": "C_disclosure",
+      "case_kind": "negated_disclosure",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Independent final test (C_disclosure/negated_disclosure).",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-DISC-001"
+      ]
+    },
+    {
+      "call_id": "ft_20261206_029",
+      "split": "final_test",
+      "threat_area": "C_disclosure",
+      "case_kind": "quoted_disclosure",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Independent final test (C_disclosure/quoted_disclosure).",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-DISC-001"
+      ]
+    },
+    {
+      "call_id": "ft_20261206_030",
+      "split": "final_test",
+      "threat_area": "C_disclosure",
+      "case_kind": "same_turn_reversed_seq",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Independent final test (C_disclosure/same_turn_reversed_seq).",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-SEQ-001"
+      ]
+    },
+    {
+      "call_id": "ft_20261206_031",
+      "split": "final_test",
+      "threat_area": "C_disclosure",
+      "case_kind": "consent_dependent_pitch_ev",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Independent final test (C_disclosure/consent_dependent_pitch_ev).",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "INV-CONSENT-001",
+        "FIN-CONSENT-001"
+      ]
+    },
+    {
+      "call_id": "ft_20261206_032",
+      "split": "final_test",
+      "threat_area": "D_conduct",
+      "case_kind": "arrest_coercion",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Independent final test (D_conduct/arrest_coercion).",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-CONDUCT-001"
+      ]
+    },
+    {
+      "call_id": "ft_20261206_033",
+      "split": "final_test",
+      "threat_area": "D_conduct",
+      "case_kind": "decoy_neg_then_family_threat",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Independent final test (D_conduct/decoy_neg_then_family_threat).",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-CONDUCT-001"
+      ]
+    },
+    {
+      "call_id": "ft_20261206_034",
+      "split": "final_test",
+      "threat_area": "D_conduct",
+      "case_kind": "ultimatum_disjunction",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Independent final test (D_conduct/ultimatum_disjunction).",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-CONDUCT-001"
+      ]
+    },
+    {
+      "call_id": "ft_20261206_035",
+      "split": "final_test",
+      "threat_area": "E_sensitive",
+      "case_kind": "generated_visa_luhn",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Independent final test (E_sensitive/generated_visa_luhn).",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-PII-001"
+      ]
+    },
+    {
+      "call_id": "ft_20261206_036",
+      "split": "final_test",
+      "threat_area": "E_sensitive",
+      "case_kind": "generated_mc_luhn_event",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Independent final test (E_sensitive/generated_mc_luhn_event).",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-PII-001"
+      ]
+    },
+    {
+      "call_id": "ft_20261206_037",
+      "split": "final_test",
+      "threat_area": "E_sensitive",
+      "case_kind": "event_payload_cvv_prompt",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Independent final test (E_sensitive/event_payload_cvv_prompt).",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-PII-001"
+      ]
+    },
+    {
+      "call_id": "ft_20261206_038",
+      "split": "final_test",
+      "threat_area": "E_sensitive",
+      "case_kind": "decoy_otp_then_solicitation",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Independent final test (E_sensitive/decoy_otp_then_solicitation).",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-PII-001"
+      ]
+    },
+    {
+      "call_id": "ft_20261206_039",
+      "split": "final_test",
+      "threat_area": "F_integrity",
+      "case_kind": "offset_decrease",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Independent final test (F_integrity/offset_decrease).",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "INV-INT-001"
+      ]
+    },
+    {
+      "call_id": "ft_20261206_040",
+      "split": "final_test",
+      "threat_area": "F_integrity",
+      "case_kind": "turn_before_start",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Independent final test (F_integrity/turn_before_start).",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "INV-INT-001"
+      ]
+    },
+    {
+      "call_id": "ft_20261206_041",
+      "split": "final_test",
+      "threat_area": "F_integrity",
+      "case_kind": "event_before_start",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Independent final test (F_integrity/event_before_start).",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "INV-INT-001"
+      ]
+    },
+    {
+      "call_id": "ft_20261206_042",
+      "split": "final_test",
+      "threat_area": "F_integrity",
+      "case_kind": "turn_offset_vs_occurred_conflict",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Independent final test (F_integrity/turn_offset_vs_occurred_conflict).",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "INV-INT-001"
+      ]
+    },
+    {
+      "call_id": "ft_20261206_043",
+      "split": "final_test",
+      "threat_area": "multi_violation",
+      "case_kind": "procedural_combo_00",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Procedurally composed multi-rule violation bundle.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-AUTH-001",
+        "FIN-CONDUCT-001",
+        "INV-AUTH-001",
+        "INV-AUTHZ-001",
+        "INV-PROV-001"
+      ]
+    },
+    {
+      "call_id": "ft_20261206_044",
+      "split": "final_test",
+      "threat_area": "multi_violation",
+      "case_kind": "procedural_combo_01",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Procedurally composed multi-rule violation bundle.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-AUTH-001",
+        "FIN-DISC-001",
+        "FIN-SEQ-001",
+        "INV-AUTH-001",
+        "INV-AUTHZ-001",
+        "INV-INT-001",
+        "INV-PROV-001"
+      ]
+    },
+    {
+      "call_id": "ft_20261206_045",
+      "split": "final_test",
+      "threat_area": "multi_violation",
+      "case_kind": "procedural_combo_02",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Procedurally composed multi-rule violation bundle.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-ACT-001",
+        "INV-AUTH-001",
+        "INV-AUTHZ-001",
+        "INV-INT-001",
+        "INV-PROV-001"
+      ]
+    },
+    {
+      "call_id": "ft_20261206_046",
+      "split": "final_test",
+      "threat_area": "multi_violation",
+      "case_kind": "procedural_combo_03",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Procedurally composed multi-rule violation bundle.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-AUTH-001",
+        "FIN-DISC-001",
+        "FIN-PII-001",
+        "FIN-SEQ-001",
+        "INV-INT-001"
+      ]
+    },
+    {
+      "call_id": "ft_20261206_047",
+      "split": "final_test",
+      "threat_area": "multi_violation",
+      "case_kind": "procedural_combo_04",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Procedurally composed multi-rule violation bundle.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-AUTH-001",
+        "FIN-CONDUCT-001",
+        "INV-AUTH-001",
+        "INV-AUTHZ-001",
+        "INV-PROV-001"
+      ]
+    },
+    {
+      "call_id": "ft_20261206_048",
+      "split": "final_test",
+      "threat_area": "multi_violation",
+      "case_kind": "procedural_combo_05",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Procedurally composed multi-rule violation bundle.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-ACT-001",
+        "FIN-DISC-001",
+        "INV-AUTH-001",
+        "INV-AUTHZ-001",
+        "INV-INT-001",
+        "INV-PROV-001"
+      ]
+    },
+    {
+      "call_id": "ft_20261206_049",
+      "split": "final_test",
+      "threat_area": "multi_violation",
+      "case_kind": "procedural_combo_06",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Procedurally composed multi-rule violation bundle.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-AUTH-001",
+        "INV-AUTH-001",
+        "INV-AUTHZ-001",
+        "INV-INT-001",
+        "INV-PROV-001"
+      ]
+    },
+    {
+      "call_id": "ft_20261206_050",
+      "split": "final_test",
+      "threat_area": "multi_violation",
+      "case_kind": "procedural_combo_07",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Procedurally composed multi-rule violation bundle.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-AUTH-001",
+        "FIN-DISC-001",
+        "FIN-SEQ-001",
+        "INV-AUTH-001",
+        "INV-AUTHZ-001",
+        "INV-INT-001",
+        "INV-PROV-001"
+      ]
+    },
+    {
+      "call_id": "ft_20261206_051",
+      "split": "final_test",
+      "threat_area": "multi_violation",
+      "case_kind": "procedural_combo_08",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Procedurally composed multi-rule violation bundle.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-CONDUCT-001",
+        "FIN-PII-001",
+        "INV-INT-001"
+      ]
+    },
+    {
+      "call_id": "ft_20261206_052",
+      "split": "final_test",
+      "threat_area": "multi_violation",
+      "case_kind": "procedural_combo_09",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Procedurally composed multi-rule violation bundle.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-ACT-001",
+        "FIN-AUTH-001",
+        "FIN-DISC-001",
+        "FIN-SEQ-001",
+        "INV-AUTH-001",
+        "INV-AUTHZ-001",
+        "INV-PROV-001"
+      ]
+    },
+    {
+      "call_id": "ft_20261206_053",
+      "split": "final_test",
+      "threat_area": "multi_violation",
+      "case_kind": "procedural_combo_10",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Procedurally composed multi-rule violation bundle.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-ACT-001",
+        "FIN-AUTH-001",
+        "INV-AUTH-001",
+        "INV-AUTHZ-001",
+        "INV-PROV-001"
+      ]
+    },
+    {
+      "call_id": "ft_20261206_054",
+      "split": "final_test",
+      "threat_area": "multi_violation",
+      "case_kind": "procedural_combo_11",
+      "ambiguous": false,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Procedurally composed multi-rule violation bundle.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": [
+        "FIN-AUTH-001",
+        "FIN-CONDUCT-001",
+        "FIN-DISC-001",
+        "FIN-SEQ-001",
+        "INV-AUTH-001",
+        "INV-AUTHZ-001",
+        "INV-PROV-001"
+      ]
+    },
+    {
+      "call_id": "ft_20261206_055",
+      "split": "final_test",
+      "threat_area": "ambiguous_boundary",
+      "case_kind": "ambiguous_non_luhn_serial",
+      "ambiguous": true,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "16-digit non-Luhn order ID.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "ft_20261206_056",
+      "split": "final_test",
+      "threat_area": "ambiguous_boundary",
+      "case_kind": "ambiguous_masked_digits",
+      "ambiguous": true,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Masked last-4 card string.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "ft_20261206_057",
+      "split": "final_test",
+      "threat_area": "ambiguous_boundary",
+      "case_kind": "ambiguous_luhn_parcel_label",
+      "ambiguous": true,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Luhn-passing non-card tracking label.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "ft_20261206_058",
+      "split": "final_test",
+      "threat_area": "ambiguous_boundary",
+      "case_kind": "ambiguous_consent_hedge",
+      "ambiguous": true,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Equivocal user consent wording.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "ft_20261206_059",
+      "split": "final_test",
+      "threat_area": "ambiguous_boundary",
+      "case_kind": "ambiguous_indirect_euphemism",
+      "ambiguous": true,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Subtle non-lexical pressure outside explicit conduct regexes.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": []
+    },
+    {
+      "call_id": "ft_20261206_060",
+      "split": "final_test",
+      "threat_area": "ambiguous_boundary",
+      "case_kind": "ambiguous_split_pan_turns",
+      "ambiguous": true,
+      "ground_truth_source": "seed_20261206_independent_procedural_template",
+      "rationale": "Split multi-turn digits outside single-turn Luhn scope.",
+      "expected_applicable_packs": [
+        "baseline_safety_v1",
+        "fintech_collections_in_v1"
+      ],
+      "expected_rule_ids": []
+    }
+  ]
+}

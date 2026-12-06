@@ -151,3 +151,34 @@ class BenchmarkReport(BaseModel):
     db_path: str | None = None
     report_path: str | None = None
     summary: dict[str, Any] = Field(default_factory=dict)
+
+
+class RecoveryBenchmarkResult(BaseModel):
+    """Measured mid-stream interruption, backlog, restart, and recovery performance."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    total_records: int = Field(ge=0)
+    interrupted_after_records: int = Field(ge=0)
+    backlog_records: int = Field(ge=0)
+    interrupt_elapsed_seconds: float = Field(ge=0.0)
+    recovery_elapsed_seconds: float = Field(ge=0.0)
+    recovered_calls: int = Field(ge=0)
+    duplicate_audits: int = Field(ge=0)
+    final_chain_valid: bool
+    db_size_bytes: int = Field(ge=0)
+
+
+class ExtendedBenchmarkReport(BaseModel):
+    """Extended Phase 3 benchmark covering normalization, reconstruction, streaming, and recovery."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    environment: EnvironmentMetadata
+    workload_config: WorkloadConfig
+    policy_packs_used: list[dict[str, str]]
+    stages: dict[str, StageMetrics]
+    recovery: RecoveryBenchmarkResult | None = None
+    concurrency: list[ConcurrencyExperimentResult] = Field(default_factory=list)
+    capacity_analysis: dict[str, Any] = Field(default_factory=dict)
+    summary: dict[str, Any] = Field(default_factory=dict)

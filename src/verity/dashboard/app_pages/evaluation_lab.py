@@ -5,7 +5,7 @@ from __future__ import annotations
 import streamlit as st
 
 from verity.config import Settings
-from verity.dashboard.components import render_workspace_header
+from verity.dashboard.components import render_clean_bar_chart, render_workspace_header
 from verity.dashboard.presenters import (
     build_ambiguous_outcomes_dataframe,
     build_confusion_metrics_dataframe,
@@ -20,26 +20,29 @@ batch_audit: BatchAuditResult | None = st.session_state.get("last_audit")
 
 render_workspace_header(
     "Evaluation Lab",
-    "Read-only Phase 5 metrics over development, validation, and procedural final-test splits.",
+    "Read-only evaluation metrics separating tuned development splits from frozen synthetic holdout corpora.",
     result=result,
     batch_audit=batch_audit,
 )
 
 st.info(
-    "Synthetic and procedural corpora measure deterministic behavior over explicitly modeled scenarios. "
-    "They do **not** constitute proof of production recall, universal safety, or legal compliance certification.",
-    title="Synthetic evaluation scope",
+    "Synthetic and procedural corpora measure deterministic behavior over explicitly modeled scenarios "
+    "and are **not** externally validated production telemetry. Frozen holdouts (`holdout_second_v2`) are "
+    "SHA-256 verified before scoring and kept separate from development tuning splits.",
+    title="Synthetic vs. holdout evaluation scope",
     icon=":material/science:",
 )
 
 split_labels = {
-    "final_test": "final_test (60 procedural, seed=20261206)",
-    "validation": "validation (52 cases, former heldout)",
-    "dev": "dev (52 cases, diagnosis)",
+    "final_test": "final_test (60 procedural)",
+    "validation": "validation (52 cases)",
+    "dev": "dev (52 cases)",
+    "dev_generalization": "dev_generalization (13 dev)",
+    "holdout_second_v2": "holdout_second_v2 (18 frozen)",
 }
 chosen_split = st.segmented_control(
     "Evaluation corpus split",
-    options=["final_test", "validation", "dev"],
+    options=["final_test", "validation", "dev", "dev_generalization", "holdout_second_v2"],
     format_func=lambda s: split_labels[s],
     default="final_test",
     required=True,
@@ -108,11 +111,21 @@ else:
 
     st.space("small")
     st.markdown("**Per-policy-pack metrics**")
+    per_pack_df = build_confusion_metrics_dataframe(report.per_pack)
     st.dataframe(
-        build_confusion_metrics_dataframe(report.per_pack),
+        per_pack_df,
         hide_index=True,
         alt="Per-pack TP/FP/TN/FN, rates, support, and excluded inapplicable cells",
     )
+    if not per_pack_df.empty and per_pack_df["f1"].notna().any():
+        render_clean_bar_chart(
+            per_pack_df.fillna({"f1": 0.0}),
+            x="scope",
+            y="f1",
+            title="Per-pack rule-instance F1 score",
+            alt="F1 score per policy pack across scored applicable rules",
+            height=220,
+        )
 
     st.space("small")
     st.markdown("**Per-rule metrics**")
@@ -121,6 +134,18 @@ else:
         hide_index=True,
         alt="Per-rule confusion counts, rates, positive/negative support, and exclusions",
     )
+
+    if report.misclassifications:
+        st.space("small")
+        st.warning(
+            f"{len(report.misclassifications)} unambiguous case(s) had misclassifications in `{chosen_split}`.",
+            icon=":material/report_problem:",
+        )
+        st.dataframe(
+            [m.model_dump(mode="json") for m in report.misclassifications],
+            hide_index=True,
+            alt="Misclassified unambiguous cases listing false positives and false negatives",
+        )
 
     if report.ambiguous_outcomes:
         with st.expander(
