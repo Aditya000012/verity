@@ -3,7 +3,7 @@
 - **Candidate:** Aditya Kumar Singh | **Institution:** VIT Bhopal University | **Roll Number:** `23BAI10850`
 - **Problem:** Problem 4 — AI Voice Agent Safety & Invariant Verification
 - **Repository:** `https://github.com/Aditya000012/verity`
-- **Target Commit:** `[Final commit SHA to be recorded separately after release commit]`
+- **Target Commit:** Release baseline commit SHA: 551a1302fb76561c341c070b05666d42c543ffaf
 - **Live URL:** https://verityvoiceaudit.streamlit.app/
 
 ## 1. Problem Definition
