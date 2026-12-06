@@ -16,8 +16,9 @@ result: ValidationResult | None = st.session_state.get("last_result")
 batch_audit: BatchAuditResult | None = st.session_state.get("last_audit")
 
 render_workspace_header(
-    "Policy Explorer",
-    "Inspect declarative JSON policy packs, applicability metadata, and individual rule configurations.",
+    "Policy Packs",
+    "Inspect declarative JSON policy packs, applicability metadata, and deterministic rule configurations.",
+    section="Trust & Compliance",
     result=result,
     batch_audit=batch_audit,
 )

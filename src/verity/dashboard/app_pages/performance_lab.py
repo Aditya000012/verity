@@ -26,7 +26,8 @@ batch_audit: BatchAuditResult | None = st.session_state.get("last_audit")
 
 render_workspace_header(
     "Performance Lab",
-    "Reproducible Phase 4 multi-stage throughput, latency distribution, heap/RSS memory, and SQLite WAL concurrency telemetry.",
+    "Finite controlled batch throughput, latency distribution, RSS memory, and SQLite WAL concurrency telemetry (distinct from continuous 24h production operation).",
+    section="Evaluation",
     result=result,
     batch_audit=batch_audit,
 )
@@ -60,6 +61,9 @@ def _render_report_view(report: BenchmarkReport, *, provenance_note: str) -> Non
             x="stage",
             y="throughput_conv_s",
             title="Measured stage throughput (conversations/sec)",
+            x_label="Pipeline stage",
+            y_label="Throughput (calls/sec)",
+            value_unit="calls/s",
             alt="Stage throughput bar chart across ingestion, evaluation, persistence, verification, and end-to-end",
             height=240,
         )

@@ -211,6 +211,10 @@ def test_streamlit_history_and_log_verification_workflow(tmp_path: Path, monkeyp
     at.run()
     assert not at.exception
 
+    # Enter Enterprise Workspace from Landing Page
+    at.button(key="landing_open_platform_btn").click().run()
+    assert not at.exception
+
     # Load phase2_eval_suite.jsonl and run policy audit (persisted by default)
     at.sidebar.selectbox[0].select("phase2_eval_suite.jsonl")
     at.sidebar.button[0].click()

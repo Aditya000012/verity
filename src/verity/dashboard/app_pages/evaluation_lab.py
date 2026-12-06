@@ -21,24 +21,25 @@ batch_audit: BatchAuditResult | None = st.session_state.get("last_audit")
 render_workspace_header(
     "Evaluation Lab",
     "Read-only evaluation metrics separating tuned development splits from frozen synthetic holdout corpora.",
+    section="Evaluation",
     result=result,
     batch_audit=batch_audit,
 )
 
 st.info(
     "Synthetic and procedural corpora measure deterministic behavior over explicitly modeled scenarios "
-    "and are **not** externally validated production telemetry. Frozen holdouts (`holdout_second_v2`) are "
-    "SHA-256 verified before scoring and kept separate from development tuning splits.",
-    title="Synthetic vs. holdout evaluation scope",
+    "and are **not** externally validated production telemetry or blind real-world audio transcripts. "
+    "Frozen holdouts (`holdout_second_v2`) are SHA-256 verified before scoring and kept strictly separate from development tuning splits.",
+    title="Development vs. Frozen Synthetic Holdout Disclosure",
     icon=":material/science:",
 )
 
 split_labels = {
-    "final_test": "final_test (60 procedural)",
-    "validation": "validation (52 cases)",
-    "dev": "dev (52 cases)",
-    "dev_generalization": "dev_generalization (13 dev)",
-    "holdout_second_v2": "holdout_second_v2 (18 frozen)",
+    "final_test": "final_test (60 procedural baseline)",
+    "validation": "validation (52 historical split)",
+    "dev": "dev (52 diagnosis)",
+    "dev_generalization": "dev_generalization (13 dev tuning)",
+    "holdout_second_v2": "holdout_second_v2 (18 frozen synthetic holdout)",
 }
 chosen_split = st.segmented_control(
     "Evaluation corpus split",
@@ -123,6 +124,8 @@ else:
             x="scope",
             y="f1",
             title="Per-pack rule-instance F1 score",
+            x_label="Policy pack",
+            y_label="F1 score (0..1)",
             alt="F1 score per policy pack across scored applicable rules",
             height=220,
         )

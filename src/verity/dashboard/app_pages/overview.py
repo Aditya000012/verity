@@ -46,7 +46,8 @@ persist_outcome: PersistAuditOutcome | None = st.session_state.get("last_persist
 
 render_workspace_header(
     "Overview",
-    "Executive view of active batch outcomes, finding distribution, and persisted audit activity.",
+    "Executive command center answering what has been processed, what outcomes/violations occurred, what remains indeterminate, and whether SQLite audit integrity is healthy.",
+    section="Command Center",
     result=result,
     batch_audit=batch_audit,
 )
@@ -117,7 +118,10 @@ else:
                 outcome_df,
                 x="outcome",
                 y="count",
-                title="Outcome breakdown",
+                title="Batch outcome breakdown",
+                x_label="Outcome bucket",
+                y_label="Calls / Records",
+                value_unit="calls",
                 color_col="outcome",
                 color_map=_OUTCOME_CHART_COLORS,
                 alt="Count of Clean, Violating, Indeterminate, and Quarantined conversations",
@@ -129,6 +133,9 @@ else:
                 x="severity",
                 y="count",
                 title="Findings by severity",
+                x_label="Severity level",
+                y_label="Findings",
+                value_unit="findings",
                 color_col="severity",
                 color_map=_SEVERITY_CHART_COLORS,
                 alt="Severity distribution of findings in the active audit",
@@ -140,6 +147,9 @@ else:
                 x="rule_id",
                 y="count",
                 title="Top triggered rules",
+                x_label="Rule ID",
+                y_label="Triggers",
+                value_unit="triggers",
                 alt="Triggered rule counts sorted in descending order",
             )
 

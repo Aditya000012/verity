@@ -21,6 +21,7 @@ batch_audit: BatchAuditResult | None = st.session_state.get("last_audit")
 render_workspace_header(
     "Findings Explorer",
     "Filter, sort, and inspect evidence-linked policy violations and export validated audit artifacts.",
+    section="Monitoring",
     result=result,
     batch_audit=batch_audit,
 )

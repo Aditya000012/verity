@@ -22,6 +22,7 @@ batch_audit: BatchAuditResult | None = st.session_state.get("last_audit")
 render_workspace_header(
     "Provenance Inspector",
     "Verify transcript normalization fidelity and boundary-enforced separation between untrusted claims and derived state.",
+    section="Trust & Compliance",
     result=result,
     batch_audit=batch_audit,
 )

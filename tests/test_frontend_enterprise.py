@@ -84,6 +84,8 @@ def test_upload_persistence_filters_pages_quarantine_and_stale_audit_invalidatio
 
     at = AppTest.from_file(str(APP_PATH), default_timeout=25).run()
     assert not at.exception
+    at.button(key="landing_open_platform_btn").click().run()
+    assert not at.exception
 
     # 1. Upload phase2_eval_suite.jsonl via st.file_uploader
     at.file_uploader(key="sidebar_file_uploader").upload("custom_eval.jsonl", eval_bytes).run()
@@ -197,6 +199,8 @@ def test_evaluation_lab_matches_backend_evaluation_api() -> None:
     expected_ft = evaluate_adversarial_corpus(raw_ft, specs_ft, packs, split_name="final_test")
 
     at = AppTest.from_file(str(APP_PATH), default_timeout=25).run()
+    at.button(key="landing_open_platform_btn").click().run()
+    assert not at.exception
     at.switch_page("app_pages/evaluation_lab.py").run()
     assert not at.exception
 
@@ -222,6 +226,8 @@ def test_evaluation_lab_matches_backend_evaluation_api() -> None:
 
 def test_performance_lab_executes_benchmark_matching_backend() -> None:
     at = AppTest.from_file(str(APP_PATH), default_timeout=30).run()
+    at.button(key="landing_open_platform_btn").click().run()
+    assert not at.exception
     at.switch_page("app_pages/performance_lab.py").run()
     assert not at.exception
 
@@ -246,6 +252,8 @@ def test_policy_explorer_and_empty_error_states_do_not_crash(monkeypatch, tmp_pa
     assert len(build_policy_rules_dataframe(packs[0])) == len(packs[0].rules)
 
     at = AppTest.from_file(str(APP_PATH), default_timeout=20).run()
+    at.button(key="landing_open_platform_btn").click().run()
+    assert not at.exception
     at.switch_page("app_pages/policy_explorer.py").run()
     assert not at.exception
     packs_df = at.dataframe[0].value
@@ -260,6 +268,7 @@ def test_policy_explorer_and_empty_error_states_do_not_crash(monkeypatch, tmp_pa
     missing_dir = tmp_path / "missing_policies"
     monkeypatch.setenv("VERITY_POLICY_DIR", str(missing_dir))
     at_missing = AppTest.from_file(str(APP_PATH), default_timeout=20).run()
+    at_missing.button(key="landing_open_platform_btn").click().run()
     assert not at_missing.exception
 
     bad_dir = tmp_path / "bad_policies"
@@ -267,6 +276,7 @@ def test_policy_explorer_and_empty_error_states_do_not_crash(monkeypatch, tmp_pa
     (bad_dir / "broken.json").write_text("{not valid json", encoding="utf-8")
     monkeypatch.setenv("VERITY_POLICY_DIR", str(bad_dir))
     at_err = AppTest.from_file(str(APP_PATH), default_timeout=20).run()
+    at_err.button(key="landing_open_platform_btn").click().run()
     assert not at_err.exception
     assert len(at_err.error) >= 1
 
@@ -297,10 +307,29 @@ def test_holdout_v2_and_call_trace_inspector_pages(monkeypatch, tmp_path: Path) 
     w.stop(graceful=True)
 
     at = AppTest.from_file(str(APP_PATH), default_timeout=25).run()
+    at.button(key="landing_open_platform_btn").click().run()
+    assert not at.exception
     at.switch_page("app_pages/audit_integrity.py").run()
     assert not at.exception
     assert any("call_trace_lifecycle" in m.value for m in at.markdown)
     assert any(sb.key == "integrity_selected_call_trace_id" for sb in at.selectbox)
+
+    at.switch_page("app_pages/call_traces.py").run()
+    assert not at.exception
+    assert any(sb.key == "ct_selected_call_id" for sb in at.selectbox)
+
+    at.switch_page("app_pages/integrations.py").run()
+    assert not at.exception
+    at.button(key="integ_validate_btn").click().run()
+    assert any("UNVERIFIED_CLIENT" in s.value for s in at.success)
+
+    at.switch_page("app_pages/system_health.py").run()
+    assert not at.exception
+    assert any(m.label == "Completed Calls" and m.value == "1" for m in at.metric)
+
+    at.switch_page("app_pages/settings.py").run()
+    assert not at.exception
+    assert any("Resolved Runtime" in m.value for m in at.markdown)
 
     at.switch_page("app_pages/evaluation_lab.py").run()
     assert not at.exception
@@ -309,3 +338,40 @@ def test_holdout_v2_and_call_trace_inspector_pages(monkeypatch, tmp_path: Path) 
     metrics_map = {m.label: m.value for m in at.metric}
     assert metrics_map["Total Cases"] == "18"
     assert len(at.warning) >= 1
+
+    # Return cleanly to root landing page from workspace sidebar
+    at.button(key="workspace_back_to_landing_btn").click().run()
+    assert not at.exception
+    assert any("Audit every autonomous voice interaction" in m.value for m in at.markdown)
+
+
+def test_landing_page_and_grouped_navigation_empty_db(monkeypatch, tmp_path: Path) -> None:
+    empty_db = tmp_path / "nonexistent.db"
+    monkeypatch.setenv("VERITY_DB_PATH", str(empty_db))
+
+    at = AppTest.from_file(str(APP_PATH), default_timeout=25).run()
+    assert not at.exception
+    assert st_has_landing_sections(at)
+
+    at.button(key="landing_explore_eval_btn").click().run()
+    assert not at.exception
+    assert any("Evaluation Lab" in h.value for h in at.markdown)
+
+    for subpage in (
+        "app_pages/overview.py",
+        "app_pages/call_traces.py",
+        "app_pages/system_health.py",
+        "app_pages/integrations.py",
+        "app_pages/settings.py",
+    ):
+        at.switch_page(subpage).run()
+        assert not at.exception
+
+
+def st_has_landing_sections(at: AppTest) -> bool:
+    md_text = "\n".join(m.value for m in at.markdown)
+    return (
+        "Why Voice-Agent Auditing Fails Today" in md_text
+        and "How VERITY Processes Every Call" in md_text
+        and "Honest Limitations & Operational Boundaries" in md_text
+    )

@@ -27,6 +27,7 @@ repo = AuditRepository(settings.db_path)
 render_workspace_header(
     "Audit Integrity",
     "Verify the canonical SHA-256 event hash chain and inspect immutable historical audit snapshots.",
+    section="Trust & Compliance",
     result=result,
     batch_audit=batch_audit,
 )

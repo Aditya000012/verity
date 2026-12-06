@@ -19,6 +19,7 @@ batch_audit: BatchAuditResult | None = st.session_state.get("last_audit")
 render_workspace_header(
     "Audit Workbench",
     "Stage transcript batches via untrusted client ingestion, inspect quarantined records, and trigger deterministic auditing.",
+    section="Monitoring",
     result=result,
     batch_audit=batch_audit,
 )

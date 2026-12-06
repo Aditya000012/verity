@@ -162,6 +162,9 @@ def test_streamlit_audit_workflow_end_to_end() -> None:
     at.run()
     assert not at.exception
 
+    at.button(key="landing_open_platform_btn").click().run()
+    assert not at.exception
+
     # Load phase2_eval_suite.jsonl and run policy audit
     at.sidebar.selectbox[0].select("phase2_eval_suite.jsonl")
     at.sidebar.button[0].click()

@@ -50,6 +50,11 @@ def test_streamlit_app_renders_and_loads_sample_batch() -> None:
     at = AppTest.from_file(str(APP_PATH), default_timeout=15)
     at.run()
     assert not at.exception
+    assert any("Audit every autonomous voice interaction" in m.value for m in at.markdown)
+
+    # Enter the operational workspace from the root product landing page
+    at.button(key="landing_open_platform_btn").click().run()
+    assert not at.exception
 
     # Select mixed_eval_batch.jsonl (if not default) and click Load Sample Batch.
     at.sidebar.selectbox[0].select("mixed_eval_batch.jsonl")

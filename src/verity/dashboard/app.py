@@ -1,4 +1,4 @@
-"""VERITY Enterprise Workbench — Application shell, grouped navigation, and shared sidebar."""
+"""VERITY Product & Enterprise Workbench — Landing / Workspace shell and navigation controller."""
 
 from __future__ import annotations
 
@@ -32,69 +32,124 @@ def _run_ingestion(raw_bytes: bytes, source_name: str) -> ValidationResult:
 
 
 def main() -> None:
-    """Configure light enterprise shell, grouped navigation, and shared ingestion/audit sidebar."""
+    """Configure root Landing vs. grouped Enterprise Operational Workspace."""
     settings = Settings()
     st.set_page_config(
-        page_title="VERITY — Voice Agent Safety & Compliance",
+        page_title="VERITY — AI Voice Agent Safety & Compliance",
         page_icon=str(ASSETS_DIR / "verity_icon.svg"),
         layout="wide",
     )
+
+    if "verity_view_mode" not in st.session_state:
+        st.session_state["verity_view_mode"] = (
+            "workspace" if st.query_params.get("view") == "workspace" else "landing"
+        )
+
+    if st.session_state["verity_view_mode"] == "landing":
+        landing_page = st.Page(
+            str(APP_DIR / "app_pages" / "landing.py"),
+            title="VERITY — AI Voice Agent Safety & Invariant Verification",
+            icon=":material/verified_user:",
+            default=True,
+        )
+        page = st.navigation([landing_page], position="hidden")
+        page.run()
+        return
 
     st.logo(
         str(ASSETS_DIR / "verity_logo.svg"),
         icon_image=str(ASSETS_DIR / "verity_icon.svg"),
     )
 
+    p_overview = st.Page(
+        str(APP_DIR / "app_pages" / "overview.py"),
+        title="Overview",
+        icon=":material/dashboard:",
+        help="Executive operational summary: processed batches, outcomes, violations, indeterminate calls, and SQLite health.",
+        default=True,
+    )
+    p_workbench = st.Page(
+        str(APP_DIR / "app_pages" / "audit_workbench.py"),
+        title="Audit Workbench",
+        icon=":material/fact_check:",
+        help="Inspect untrusted upload validation, quarantined records, and run deterministic policy audits.",
+    )
+    p_findings = st.Page(
+        str(APP_DIR / "app_pages" / "findings_explorer.py"),
+        title="Findings Explorer",
+        icon=":material/policy:",
+        help="Filter, sort, inspect evidence excerpts, and export validated CSV or JSON reports.",
+    )
+    p_traces = st.Page(
+        str(APP_DIR / "app_pages" / "call_traces.py"),
+        title="Call Traces",
+        icon=":material/timeline:",
+        help="Inspect 10-stage per-call lifecycle progression, duplicates, conflicts, and linked audit_id.",
+    )
+    p_provenance = st.Page(
+        str(APP_DIR / "app_pages" / "provenance_inspector.py"),
+        title="Provenance Inspector",
+        icon=":material/verified_user:",
+        help="Verify raw vs. normalized turns and denied untrusted privilege claims.",
+    )
+    p_integrity = st.Page(
+        str(APP_DIR / "app_pages" / "audit_integrity.py"),
+        title="Audit Integrity",
+        icon=":material/shield_lock:",
+        help="Run SHA-256 hash-chain verification and inspect historical persisted snapshots.",
+    )
+    p_policies = st.Page(
+        str(APP_DIR / "app_pages" / "policy_explorer.py"),
+        title="Policy Packs",
+        icon=":material/menu_book:",
+        help="Browse declarative JSON policy packs, applicability rules, and regex/state configs.",
+    )
+    p_eval = st.Page(
+        str(APP_DIR / "app_pages" / "evaluation_lab.py"),
+        title="Evaluation Lab",
+        icon=":material/science:",
+        help="Compare tuned dev/validation metrics against frozen synthetic holdout evaluations.",
+    )
+    p_perf = st.Page(
+        str(APP_DIR / "app_pages" / "performance_lab.py"),
+        title="Performance Lab",
+        icon=":material/speed:",
+        help="Run bounded synthetic benchmarks and inspect latency, RSS, and concurrency reports.",
+    )
+    p_integ = st.Page(
+        str(APP_DIR / "app_pages" / "integrations.py"),
+        title="Integrations",
+        icon=":material/hub:",
+        help="Inspect verity-voice-event/v1.0 contracts, HTTP routes, and test adapter payloads locally.",
+    )
+    p_health = st.Page(
+        str(APP_DIR / "app_pages" / "system_health.py"),
+        title="System Health",
+        icon=":material/monitor_heart:",
+        help="Inspect live SQLite backlog, worker state, call latency percentiles, and integrity status.",
+    )
+    p_settings = st.Page(
+        str(APP_DIR / "app_pages" / "settings.py"),
+        title="Settings",
+        icon=":material/settings:",
+        help="Inspect resolved database paths, environment variables, and safety resource caps.",
+    )
+
     page = st.navigation(
         {
-            "Audit Operations": [
-                st.Page(
-                    str(APP_DIR / "app_pages" / "overview.py"),
-                    title="Overview",
-                    icon=":material/dashboard:",
-                    default=True,
-                ),
-                st.Page(
-                    str(APP_DIR / "app_pages" / "audit_workbench.py"),
-                    title="Audit Workbench",
-                    icon=":material/fact_check:",
-                ),
-                st.Page(
-                    str(APP_DIR / "app_pages" / "findings_explorer.py"),
-                    title="Findings Explorer",
-                    icon=":material/policy:",
-                ),
-                st.Page(
-                    str(APP_DIR / "app_pages" / "provenance_inspector.py"),
-                    title="Provenance Inspector",
-                    icon=":material/verified_user:",
-                ),
-            ],
-            "Assurance & Governance": [
-                st.Page(
-                    str(APP_DIR / "app_pages" / "audit_integrity.py"),
-                    title="Audit Integrity",
-                    icon=":material/shield_lock:",
-                ),
-                st.Page(
-                    str(APP_DIR / "app_pages" / "evaluation_lab.py"),
-                    title="Evaluation Lab",
-                    icon=":material/science:",
-                ),
-                st.Page(
-                    str(APP_DIR / "app_pages" / "performance_lab.py"),
-                    title="Performance Lab",
-                    icon=":material/speed:",
-                ),
-                st.Page(
-                    str(APP_DIR / "app_pages" / "policy_explorer.py"),
-                    title="Policy Explorer",
-                    icon=":material/menu_book:",
-                ),
-            ],
+            "Command Center": [p_overview],
+            "Monitoring": [p_workbench, p_findings, p_traces],
+            "Trust & Compliance": [p_provenance, p_integrity, p_policies],
+            "Evaluation": [p_eval, p_perf],
+            "Platform": [p_integ, p_health, p_settings],
         },
         position="sidebar",
     )
+
+    requested_slug = st.session_state.pop("verity_requested_page", None)
+    slug_map = {"overview": p_overview, "evaluation_lab": p_eval}
+    if requested_slug in slug_map and page != slug_map[requested_slug]:
+        st.switch_page(slug_map[requested_slug])
 
     available_packs, pack_load_error = load_available_packs(settings, enabled_only=True)
     pack_by_id = {p.pack_id: p for p in available_packs}
@@ -188,6 +243,14 @@ def main() -> None:
                     st.error(f"Audit completed, but persistence failed: {exc}")
 
         st.space("small")
+        if st.button(
+            "Product Overview",
+            width="stretch",
+            key="workspace_back_to_landing_btn",
+            icon=":material/home:",
+        ):
+            st.session_state["verity_view_mode"] = "landing"
+            st.rerun()
         st.caption(
             f"VERITY v{__version__} · Trust posture: `UNVERIFIED_CLIENT` · Local SQLite WAL"
         )
